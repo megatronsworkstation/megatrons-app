@@ -1,93 +1,133 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
-import { motion } from "motion/react";
-import { MOCK_PLANS } from "@/lib/mock-data";
-import { formatKobo, formatPlanDuration } from "@/lib/helpers";
-import { Card, CardContent, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Check } from "lucide-react";
+import { motion, AnimatePresence } from "motion/react";
+import { Check, Sparkles, ChevronDown } from "lucide-react";
 
-type PlanType = 'hourly' | 'daily' | 'monthly';
+import { MOCK_PLANS } from "@/lib/mock-data";
+import { formatKobo } from "@/lib/helpers";
+import { Button } from "@/components/ui/button";
+import { PlanType } from "@/types";
+import { cn } from "@/lib/utils";
+import { useCart } from "@/context/CartContext";
+
+const PLAN_TYPES: { id: PlanType; label: string }[] = [
+  { id: "basic", label: "Basic" },
+  { id: "vip", label: "VIP" },
+  { id: "extras", label: "Extras" },
+];
 
 export default function PlansPage() {
-  const [activeTab, setActiveTab] = useState<PlanType>('daily');
+  const [selectedType, setSelectedType] = useState<PlanType>("basic");
+  const [expandedPlanId, setExpandedPlanId] = useState<string | null>(null);
+  const { addItem } = useCart();
 
-  // Filter plans based on the selected tab type
-  const filteredPlans = MOCK_PLANS.filter((plan) => plan.type === activeTab);
+  const filteredPlans = MOCK_PLANS.filter((plan) => plan.type === selectedType);
 
   return (
     <div className="max-w-lg mx-auto px-4 py-6 pb-24">
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold text-zinc-100">Choose a Plan</h1>
-        <p className="text-zinc-400 text-sm mt-1">Select the best pass for your productivity.</p>
-      </div>
+      {/* Hero Section */}
+      <section className="mb-8 text-center">
+        <h1 className="text-3xl font-bold mb-2 flex items-center justify-center gap-2 text-zinc-100">
+          Power Your Hustle <Sparkles className="w-6 h-6 text-amber-500" />
+        </h1>
+        <p className="text-zinc-400 text-sm">
+          Select the best workspace pass for your productivity.
+        </p>
+      </section>
 
-      {/* Plan Type Tabs */}
-      <div className="flex bg-zinc-900 rounded-lg p-1 mb-6">
-        {(['hourly', 'daily', 'monthly'] as PlanType[]).map((type) => (
+      {/* Plan Type Toggle */}
+      <div className="bg-zinc-900 p-1 rounded-lg flex mb-6">
+        {PLAN_TYPES.map((type) => (
           <button
-            key={type}
-            onClick={() => setActiveTab(type)}
-            className={`flex-1 capitalize text-sm py-2.5 rounded-md transition-colors ${
-              activeTab === type
+            key={type.id}
+            onClick={() => {
+              setSelectedType(type.id);
+              setExpandedPlanId(null);
+            }}
+            className={cn(
+              "flex-1 py-2.5 text-sm rounded-md transition-colors",
+              selectedType === type.id
                 ? "bg-amber-500 text-zinc-950 font-semibold shadow-sm"
                 : "text-zinc-400 hover:text-zinc-200"
-            }`}
+            )}
           >
-            {type}
+            {type.label}
           </button>
         ))}
       </div>
 
-      {/* Plans List */}
-      <div className="grid gap-4">
+      {/* Plan Cards */}
+      <div className="grid gap-3">
         {filteredPlans.map((plan, index) => {
-          // Identify the most popular plan
-          const isPopular = plan.type === 'monthly' && plan.name.toLowerCase().includes('resident');
-
+          const isExpanded = expandedPlanId === plan.id;
+          
           return (
             <motion.div
               key={plan.id}
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: index * 0.1 }}
+              className="bg-zinc-900 border border-zinc-800 rounded-xl overflow-hidden"
             >
-              <Card className={`relative overflow-hidden border ${isPopular ? 'border-amber-500/50 bg-amber-500/5' : 'border-zinc-800 bg-zinc-900'}`}>
-                {isPopular && (
-                  <div className="absolute top-0 right-0 bg-amber-500 text-zinc-950 text-[10px] font-bold px-3 py-1 rounded-bl-lg">
-                    MOST POPULAR
+              {/* Pill Header (always visible) */}
+              <div 
+                className="p-4 cursor-pointer flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
+                onClick={() => setExpandedPlanId(isExpanded ? null : plan.id)}
+              >
+                <div className="flex-1">
+                  <div className="flex items-center justify-between mb-1">
+                    <h3 className="font-bold text-zinc-100">{plan.name}</h3>
+                    <ChevronDown className={`w-5 h-5 text-zinc-500 transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
                   </div>
+                  <p className="text-xs text-zinc-400 line-clamp-1">{plan.description}</p>
+                </div>
+                
+                <div className="flex items-center justify-between sm:justify-end gap-4 mt-2 sm:mt-0">
+                  <div className="text-left sm:text-right">
+                    <div className="font-bold text-amber-500">{plan.priceKobo === 0 ? 'Custom' : formatKobo(plan.priceKobo)}</div>
+                    <div className="text-xs text-zinc-500">{plan.durationLabel}</div>
+                  </div>
+                  
+                  <Button 
+                    size="sm"
+                    className="bg-amber-500 hover:bg-amber-600 text-zinc-950 font-bold shrink-0"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      addItem({ id: plan.id, name: plan.name, priceKobo: plan.priceKobo, type: 'plan' });
+                    }}
+                  >
+                    Book
+                  </Button>
+                </div>
+              </div>
+
+              {/* Expandable Details */}
+              <AnimatePresence>
+                {isExpanded && (
+                  <motion.div
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: "auto", opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    className="border-t border-zinc-800/50 overflow-hidden"
+                  >
+                    <div className="p-4 bg-zinc-900/50">
+                      <p className="text-sm text-zinc-300 mb-4 leading-relaxed">
+                        {plan.description}
+                      </p>
+                      <h4 className="text-xs font-semibold text-zinc-500 uppercase tracking-wider mb-3">Included Perks</h4>
+                      <ul className="space-y-2">
+                        {plan.perks.map((feature: string, i: number) => (
+                          <li key={i} className="flex items-start text-sm text-zinc-300">
+                            <Check className="w-4 h-4 text-amber-500 mr-2.5 shrink-0 mt-0.5" />
+                            <span>{feature}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  </motion.div>
                 )}
-                
-                <CardHeader className="pb-2">
-                  <CardTitle className="text-xl text-zinc-100">{plan.name}</CardTitle>
-                  <div className="mt-2 flex items-baseline gap-1">
-                    <span className="text-3xl font-bold text-zinc-100">{formatKobo(plan.priceKobo)}</span>
-                    <span className="text-zinc-400 text-sm">/ {formatPlanDuration(plan.durationUnits, plan.type)}</span>
-                  </div>
-                </CardHeader>
-                
-                <CardContent>
-                  <ul className="space-y-2.5 mb-4">
-                    {(plan.perks || []).map((feature: string, i: number) => (
-                      <li key={i} className="flex items-start text-sm text-zinc-300">
-                        <Check className="w-4 h-4 text-amber-500 mr-2.5 shrink-0 mt-0.5" />
-                        <span>{feature}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </CardContent>
-                
-                <CardFooter>
-                  <Link href={`/plans/checkout?planId=${plan.id}`} className="w-full">
-                    <Button className="w-full bg-amber-500 hover:bg-amber-600 text-zinc-950 font-bold">
-                      Choose Plan
-                    </Button>
-                  </Link>
-                </CardFooter>
-              </Card>
+              </AnimatePresence>
             </motion.div>
           );
         })}

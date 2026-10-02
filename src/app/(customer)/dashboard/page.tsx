@@ -171,7 +171,7 @@ export default function DashboardPage() {
             Based on your activity recently, these are the plans we suggest for you.
           </p>
           <div className="grid grid-cols-2 gap-3">
-            {MOCK_PLANS.filter(p => ['plan_hourly_4', 'plan_daily_1'].includes(p.id)).map(plan => {
+            {MOCK_PLANS.filter(p => ['basic_4_hours', 'basic_daily'].includes(p.id)).map(plan => {
               const discountedPrice = plan.priceKobo * (1 - plan.discountPercentage / 100);
               return (
                 <Card key={plan.id} className="bg-zinc-900 border-zinc-800 flex flex-col justify-between">

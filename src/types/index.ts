@@ -1,4 +1,4 @@
-export type PlanType = 'hourly' | 'daily' | 'monthly';
+export type PlanType = 'basic' | 'vip' | 'extras';
 export type SubscriptionStatus = 'active' | 'depleted' | 'expired';
 export type TransactionStatus = 'pending' | 'successful' | 'failed';
 export type PaymentMethod = 'bank_transfer' | 'cash' | 'gateway';
@@ -9,6 +9,7 @@ export interface Plan {
   type: PlanType;
   priceKobo: number;
   durationUnits: number;
+  durationLabel: string;
   description: string;
   perks: string[];
   discountPercentage: number;
