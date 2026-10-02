@@ -1,0 +1,86 @@
+'use client';
+
+import { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import Link from 'next/link';
+import { motion } from 'motion/react';
+import { Zap, Mail, ArrowRight } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { useAuth } from '@/context/AuthContext';
+
+export default function SignInPage() {
+  const router = useRouter();
+  const { login } = useAuth();
+  const [email, setEmail] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    try {
+      await login();
+      router.push('/dashboard');
+    } catch (error) {
+      console.error('Login failed', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 20 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.4 }}
+      className="space-y-6"
+    >
+      <div className="flex flex-col items-center space-y-4 text-center">
+        <div className="flex h-12 w-12 items-center justify-center rounded-full bg-amber-500/10">
+          <Zap className="h-6 w-6 text-amber-500" />
+        </div>
+        <div className="space-y-2">
+          <h1 className="text-2xl font-bold tracking-tight text-zinc-50">Welcome Back</h1>
+          <p className="text-sm text-zinc-400">Enter your email to sign in to your account</p>
+        </div>
+      </div>
+
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div className="space-y-2">
+          <Label htmlFor="email" className="text-zinc-200">Email</Label>
+          <div className="relative">
+            <Mail className="absolute left-3 top-3 h-4 w-4 text-zinc-500" />
+            <Input 
+              id="email" 
+              type="email" 
+              placeholder="m@example.com" 
+              required 
+              className="pl-9 bg-zinc-900 border-zinc-800 text-zinc-100 placeholder:text-zinc-500"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+          </div>
+        </div>
+        
+        <Button 
+          type="submit" 
+          className="w-full bg-amber-500 hover:bg-amber-600 text-zinc-950 font-medium"
+          disabled={loading}
+        >
+          {loading ? 'Sending link...' : 'Send Magic Link'}
+          {!loading && <ArrowRight className="ml-2 h-4 w-4" />}
+        </Button>
+      </form>
+
+      <div className="flex flex-col space-y-4 text-center text-sm">
+        <Link href="/sign-up" className="text-zinc-400 hover:text-amber-500 transition-colors">
+          Don&apos;t have an account? Sign up
+        </Link>
+        <Link href="/catalog" className="text-zinc-400 hover:text-amber-500 transition-colors">
+          Browse Plans
+        </Link>
+      </div>
+    </motion.div>
+  );
+}

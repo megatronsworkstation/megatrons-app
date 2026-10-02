@@ -1,0 +1,218 @@
+'use client';
+
+import React, { useState, useEffect } from 'react';
+import { useAuth } from '@/context/AuthContext';
+import { MOCK_SUBSCRIPTION, MOCK_PLANS } from '@/lib/mock-data';
+import { getGreeting, formatKobo, formatPlanDuration } from '@/lib/helpers';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { Calendar, Clock, Zap, Megaphone } from 'lucide-react';
+import { motion } from 'motion/react';
+import { format } from 'date-fns';
+import { cn } from '@/lib/utils';
+
+// Countdown Timer component
+const SessionCountdown = () => {
+  const [timeLeft, setTimeLeft] = useState({ hours: 0, minutes: 0, seconds: 0 });
+  
+  useEffect(() => {
+    // For demo purposes, we'll set the end of the session to 2 hours from when the component mounts
+    // In a real app, this would come from the server or the user's actual check-in time
+    const endTime = new Date();
+    endTime.setHours(endTime.getHours() + 2); 
+    
+    const interval = setInterval(() => {
+      const now = new Date();
+      const difference = endTime.getTime() - now.getTime();
+      
+      if (difference <= 0) {
+        clearInterval(interval);
+        setTimeLeft({ hours: 0, minutes: 0, seconds: 0 });
+      } else {
+        setTimeLeft({
+          hours: Math.floor((difference / (1000 * 60 * 60)) % 24),
+          minutes: Math.floor((difference / 1000 / 60) % 60),
+          seconds: Math.floor((difference / 1000) % 60),
+        });
+      }
+    }, 1000);
+    
+    return () => clearInterval(interval);
+  }, []);
+
+  const totalMinutes = timeLeft.hours * 60 + timeLeft.minutes;
+  
+  let colorClass = 'text-emerald-500';
+  let pulseClass = '';
+  
+  if (totalMinutes < 15) {
+    colorClass = 'text-red-500';
+    pulseClass = 'animate-pulse';
+  } else if (totalMinutes < 60) {
+    colorClass = 'text-amber-500';
+  }
+
+  const formatNumber = (num: number) => num.toString().padStart(2, '0');
+
+  return (
+    <Card className="bg-zinc-900 border-zinc-800 mb-6">
+      <CardContent className="p-4 flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <div className={cn("p-2 rounded-full bg-zinc-800/50", colorClass)}>
+            <Clock className="w-5 h-5" />
+          </div>
+          <div>
+            <p className="text-xs text-zinc-400 font-medium">Session Ends In</p>
+            <p className={cn("text-xl font-bold tracking-tight", colorClass, pulseClass)}>
+              {formatNumber(timeLeft.hours)}:{formatNumber(timeLeft.minutes)}:{formatNumber(timeLeft.seconds)}
+            </p>
+          </div>
+        </div>
+        <Badge variant="outline" className="border-zinc-700 bg-zinc-800 text-zinc-300">
+          Checked In
+        </Badge>
+      </CardContent>
+    </Card>
+  );
+};
+
+export default function DashboardPage() {
+  const { user } = useAuth();
+  
+  if (!user) return null;
+
+  const greeting = getGreeting();
+  
+  // Demo calculations for the pass card
+  const totalDays = 20;
+  const daysUsed = 6; // To show 14 of 20 remaining
+  const daysRemaining = totalDays - daysUsed;
+  const progressPercentage = (daysUsed / totalDays) * 100;
+
+  return (
+    <div className="min-h-screen bg-zinc-950 pb-20">
+      <div className="max-w-lg mx-auto px-4 py-6">
+        {/* Greeting Banner */}
+        <motion.div 
+          initial={{ opacity: 0, y: -10 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="mb-6"
+        >
+          <h1 className="text-2xl font-bold text-zinc-100">
+            {greeting}, <span className="text-amber-500">{user.preferredName}</span>
+          </h1>
+          <p className="text-zinc-400 text-sm mt-1">{user.profession}</p>
+        </motion.div>
+
+        {/* Countdown Timer */}
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.1 }}
+        >
+          <SessionCountdown />
+        </motion.div>
+
+        {/* Active Pass Visual Card */}
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.2 }}
+        >
+          <Card className="bg-zinc-900 border-zinc-800 mb-6 overflow-hidden relative">
+            <div className="absolute top-0 right-0 w-32 h-32 bg-amber-500/10 rounded-full blur-3xl -mr-10 -mt-10 pointer-events-none" />
+            
+            <CardHeader className="pb-2">
+              <div className="flex justify-between items-start">
+                <div>
+                  <p className="text-xs font-medium text-amber-500 mb-1 uppercase tracking-wider">Active Pass</p>
+                  <CardTitle className="text-xl text-zinc-100">{MOCK_SUBSCRIPTION.plan.name}</CardTitle>
+                </div>
+                <Badge className="bg-emerald-500/10 text-emerald-500 hover:bg-emerald-500/20 border-emerald-500/20">
+                  Active
+                </Badge>
+              </div>
+            </CardHeader>
+            <CardContent>
+              <div className="mt-4">
+                <div className="flex justify-between text-sm mb-2">
+                  <span className="text-zinc-400">Balance</span>
+                  <span className="font-medium text-zinc-200">{daysRemaining} of {totalDays} days remaining</span>
+                </div>
+                {/* Progress Bar */}
+                <div className="w-full bg-zinc-800 rounded-full h-2.5 mb-4 overflow-hidden">
+                  <div 
+                    className="bg-amber-500 h-2.5 rounded-full" 
+                    style={{ width: `${progressPercentage}%` }}
+                  ></div>
+                </div>
+                
+                <div className="flex items-center text-xs text-zinc-500 mt-4 pt-4 border-t border-zinc-800/50">
+                  <Calendar className="w-3.5 h-3.5 mr-1.5" />
+                  <span>Expires {MOCK_SUBSCRIPTION.expiresAt ? format(new Date(MOCK_SUBSCRIPTION.expiresAt), 'MMM d, yyyy') : 'Never'}</span>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </motion.div>
+
+        {/* Suggestions */}
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.3 }}
+          className="mb-6"
+        >
+          <h2 className="text-sm font-semibold text-zinc-100 mb-2 flex items-center">
+            <Zap className="w-4 h-4 mr-2 text-amber-500" />
+            Suggestions
+          </h2>
+          <p className="text-xs text-zinc-400 mb-4">
+            Based on your activity recently, these are the plans we suggest for you.
+          </p>
+          <div className="grid grid-cols-2 gap-3">
+            {MOCK_PLANS.filter(p => ['plan_hourly_4', 'plan_daily_1'].includes(p.id)).map(plan => {
+              const discountedPrice = plan.priceKobo * (1 - plan.discountPercentage / 100);
+              return (
+                <Card key={plan.id} className="bg-zinc-900 border-zinc-800 flex flex-col justify-between">
+                  <CardContent className="p-4">
+                    <p className="text-sm font-semibold text-zinc-100 mb-1">{plan.name}</p>
+                    <p className="text-xs text-zinc-400 mb-3">{formatPlanDuration(plan.durationUnits, plan.type)}</p>
+                    <p className="text-lg font-bold text-amber-500">{formatKobo(discountedPrice)}</p>
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </div>
+        </motion.div>
+
+        {/* Community Announcement Banner */}
+        <motion.div
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.4 }}
+        >
+          <Card className="bg-zinc-900 border-amber-500/20 overflow-hidden relative">
+            <div className="absolute left-0 top-0 bottom-0 w-1 bg-amber-500"></div>
+            <CardContent className="p-4 sm:p-5">
+              <div className="flex gap-4">
+                <div className="bg-amber-500/10 p-2.5 rounded-lg h-fit">
+                  <Megaphone className="w-5 h-5 text-amber-500" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-semibold text-zinc-100 mb-1">Founder&apos;s Mixer this Friday!</h3>
+                  <p className="text-xs text-zinc-400 leading-relaxed mb-3">
+                    Join us in the lounge at 6PM for drinks, networking, and a special talk by local entrepreneurs. Free for all active members.
+                  </p>
+                  <button className="text-xs font-medium text-amber-500 hover:text-amber-400 transition-colors">
+                    RSVP Now &rarr;
+                  </button>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        </motion.div>
+      </div>
+    </div>
+  );
+}
