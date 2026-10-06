@@ -4,7 +4,7 @@ export const AUTH_CONFIG = {
 	ENFORCE_AUTH: true,
 
 	// Cookie key where the backend session token will be stored
-	AUTH_COOKIE_NAME: "megatron_session_token",
+	AUTH_COOKIE_NAME: "mg_session",
 
 	// Authentication entry point
 	SIGN_IN_ROUTE: "/sign-in",

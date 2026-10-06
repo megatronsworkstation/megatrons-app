@@ -1,13 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { Check, Sparkles, ChevronDown } from "lucide-react";
 
-import { MOCK_PLANS } from "@/lib/mock-data";
+import { fetchApi } from "@/lib/api";
 import { formatKobo } from "@/lib/helpers";
 import { Button } from "@/components/ui/button";
-import { PlanType } from "@/types";
+import { PlanType, Plan } from "@/types";
 import { cn } from "@/lib/utils";
 import { useCart } from "@/context/CartContext";
 
@@ -20,9 +20,58 @@ const PLAN_TYPES: { id: PlanType; label: string }[] = [
 export default function PlansPage() {
   const [selectedType, setSelectedType] = useState<PlanType>("basic");
   const [expandedPlanId, setExpandedPlanId] = useState<string | null>(null);
+  const [plans, setPlans] = useState<Plan[]>([]);
+  const [loading, setLoading] = useState(true);
+  
   const { addItem } = useCart();
 
-  const filteredPlans = MOCK_PLANS.filter((plan) => plan.type === selectedType);
+  useEffect(() => {
+    async function loadPlans() {
+      try {
+        const res = await fetchApi<{ items: any[] }>("/plans");
+        
+        const mappedPlans: Plan[] = res.items.map((p) => {
+          let type: PlanType = "basic";
+          const lowerTitle = p.title.toLowerCase();
+          
+          if (lowerTitle.includes("vip")) {
+            type = "vip";
+          } else if (lowerTitle.includes("custom") || lowerTitle.includes("conference") || lowerTitle.includes("capacity")) {
+            type = "extras";
+          }
+
+          return {
+            id: p.id,
+            name: p.title,
+            description: p.accessSummary,
+            priceKobo: p.priceKobo,
+            type: type,
+            perks: p.perks,
+            durationLabel: p.accessSummary,
+          };
+        });
+
+        mappedPlans.push({
+          id: 'extra_custom',
+          name: 'Custom Package',
+          type: 'extras',
+          priceKobo: 0,
+          description: 'Reach out to us directly to create a customized plan tailored perfectly to your specific requirements.',
+          perks: ['Dedicated Account Manager', 'Customized Layout', 'Flexible Scheduling', 'Volume Discounts'],
+          durationLabel: 'Custom',
+        });
+
+        setPlans(mappedPlans);
+      } catch (err) {
+        console.error("Failed to fetch plans", err);
+      } finally {
+        setLoading(false);
+      }
+    }
+    loadPlans();
+  }, []);
+
+  const filteredPlans = plans.filter((plan) => plan.type === selectedType);
 
   return (
     <div className="max-w-lg mx-auto px-4 py-6 pb-24">
@@ -59,6 +108,11 @@ export default function PlansPage() {
 
       {/* Plan Cards */}
       <div className="grid gap-3">
+        {loading && (
+          <div className="text-center py-10 text-zinc-500 text-sm animate-pulse">
+            Loading plans...
+          </div>
+        )}
         {filteredPlans.map((plan, index) => {
           const isExpanded = expandedPlanId === plan.id;
           

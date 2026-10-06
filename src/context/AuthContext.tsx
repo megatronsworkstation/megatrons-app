@@ -1,6 +1,7 @@
 "use client";
 
-import React, { createContext, useContext, useState } from "react";
+import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
+import { fetchApi } from "@/lib/api";
 
 export interface UserProfile {
 	id: string;
@@ -10,30 +11,18 @@ export interface UserProfile {
 	phone: string;
 	avatarUrl?: string;
 	role: "customer" | "admin";
-	profession: string;
+	profession?: string;
 }
-
-const INITIAL_MOCK_USER: UserProfile = {
-	id: "usr_dev_001",
-	fullName: "Aribad Awulo",
-	preferredName: "Arabad",
-	email: "client@megatronsworkstation.com",
-	phone: "+2348012345678",
-	role: "customer",
-	profession: "Fullstack Developer",
-};
-
-// ------------------------------------------------------------------
-// 🛠️ DEV TOGGLE: Change this to 'false' to simulate a logged-out state
-// ------------------------------------------------------------------
-export const SIMULATE_LOGGED_IN = true;
 
 interface AuthContextType {
 	user: UserProfile | null;
 	isAuthenticated: boolean;
-	login: () => Promise<void>;
-	logout: () => void;
-	updateProfile: (updates: Partial<UserProfile>) => void;
+	isInitializing: boolean;
+	requestOtp: (email: string) => Promise<void>;
+	loginWithOtp: (email: string, otp: string) => Promise<void>;
+	logout: () => Promise<void>;
+	refreshUser: () => Promise<void>;
+	updateProfile: (updates: Partial<UserProfile>) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -42,63 +31,60 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 	const [user, setUser] = useState<UserProfile | null>(null);
 	const [isInitializing, setIsInitializing] = useState(true);
 
-	React.useEffect(() => {
-		// On mount, check if there's a session in localStorage or cookie
-		const storedUser = localStorage.getItem("megatron_user");
-		const hasCookie = document.cookie.includes("megatron_session_token");
-
-		let nextUser = null;
-
-		if (hasCookie && storedUser) {
-			nextUser = JSON.parse(storedUser);
-		} else if (SIMULATE_LOGGED_IN) {
-			document.cookie =
-				"megatron_session_token=mock_token_123; path=/; max-age=86400";
-			localStorage.setItem(
-				"megatron_user",
-				JSON.stringify(INITIAL_MOCK_USER),
-			);
-			nextUser = INITIAL_MOCK_USER;
-		} else {
-			// Clear everything just in case they are out of sync
-			document.cookie =
-				"megatron_session_token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT";
-			localStorage.removeItem("megatron_user");
+	const refreshUser = useCallback(async () => {
+		try {
+			// This relies on the browser automatically sending the mg_session cookie
+			const profile = await fetchApi<UserProfile>("/me");
+			setUser(profile);
+		} catch (error) {
+			console.error("Failed to fetch user profile", error);
+			setUser(null);
+		} finally {
+			setIsInitializing(false);
 		}
-
-		// eslint-disable-next-line react-hooks/set-state-in-effect
-		setUser(nextUser);
-
-		setIsInitializing(false);
 	}, []);
 
-	const login = async () => {
-		document.cookie =
-			"megatron_session_token=mock_token_123; path=/; max-age=86400";
-		localStorage.setItem(
-			"megatron_user",
-			JSON.stringify(INITIAL_MOCK_USER),
-		);
-		setUser(INITIAL_MOCK_USER);
-	};
+	useEffect(() => {
+		refreshUser();
+	}, [refreshUser]);
 
-	const logout = () => {
-		document.cookie =
-			"megatron_session_token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT";
-		localStorage.removeItem("megatron_user");
-		setUser(null);
-	};
-
-	const updateProfile = (updates: Partial<UserProfile>) => {
-		setUser((prev) => {
-			if (!prev) return null;
-			const updated = { ...prev, ...updates };
-			localStorage.setItem("megatron_user", JSON.stringify(updated));
-			return updated;
+	const requestOtp = async (email: string) => {
+		await fetchApi("/auth/email/request", {
+			method: "POST",
+			body: JSON.stringify({ email }),
 		});
 	};
 
-	// Don't render until we know the auth state to prevent flash of wrong content
+	const loginWithOtp = async (email: string, otp: string) => {
+		await fetchApi("/auth/email/otp", {
+			method: "POST",
+			body: JSON.stringify({ email, otp }),
+		});
+		await refreshUser();
+	};
+
+	const logout = async () => {
+		try {
+			await fetchApi("/auth/logout", { method: "POST" });
+		} catch (e) {
+			console.error("Logout error", e);
+		}
+		setUser(null);
+	};
+
+	const updateProfile = async (updates: Partial<UserProfile>) => {
+		try {
+			await fetchApi("/me", {
+				method: "PATCH",
+				body: JSON.stringify(updates),
+			});
+			await refreshUser();
+		} catch (e) {
+			console.error("Failed to update profile", e);
+			throw e;
+		}
+	};
+
 	if (isInitializing) return null;
 
 	return (
@@ -106,8 +92,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 			value={{
 				user,
 				isAuthenticated: !!user,
-				login,
+				isInitializing,
+				requestOtp,
+				loginWithOtp,
 				logout,
+				refreshUser,
 				updateProfile,
 			}}
 		>
