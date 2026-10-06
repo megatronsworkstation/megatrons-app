@@ -8,12 +8,12 @@ export interface Plan {
   name: string;
   type: PlanType;
   priceKobo: number;
-  durationUnits: number;
-  durationLabel: string;
+  durationUnits?: number;
+  durationLabel?: string;
   description: string;
   perks: string[];
-  discountPercentage: number;
-  isActive: boolean;
+  discountPercentage?: number;
+  isActive?: boolean;
 }
 
 export interface CustomerSubscription {

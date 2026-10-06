@@ -5,21 +5,21 @@ import { fetchApi } from "@/lib/api";
 
 export interface UserProfile {
 	id: string;
-	fullName: string;
-	preferredName: string;
+	name: string | null;
 	email: string;
-	phone: string;
-	avatarUrl?: string;
-	role: "customer" | "admin";
-	profession?: string;
+	phone: string | null;
+	role: "USER" | "ADMIN";
+	status: "ACTIVE" | "SUSPENDED" | "DEACTIVATED";
+	profileComplete: boolean;
+	linkedProviders: ("GOOGLE" | "APPLE" | "EMAIL")[];
+	createdAt: string;
 }
 
 interface AuthContextType {
 	user: UserProfile | null;
 	isAuthenticated: boolean;
 	isInitializing: boolean;
-	requestOtp: (email: string) => Promise<void>;
-	loginWithOtp: (email: string, otp: string) => Promise<void>;
+	loginWithGoogle: () => Promise<void>;
 	logout: () => Promise<void>;
 	refreshUser: () => Promise<void>;
 	updateProfile: (updates: Partial<UserProfile>) => Promise<void>;
@@ -36,8 +36,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 			// This relies on the browser automatically sending the mg_session cookie
 			const profile = await fetchApi<UserProfile>("/me");
 			setUser(profile);
-		} catch (error) {
-			console.error("Failed to fetch user profile", error);
+		} catch (error: unknown) {
+			if ((error as any)?.status !== 401) {
+				console.error("Failed to fetch user profile", error);
+			}
 			setUser(null);
 		} finally {
 			setIsInitializing(false);
@@ -45,22 +47,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 	}, []);
 
 	useEffect(() => {
+		// eslint-disable-next-line react-hooks/set-state-in-effect
 		refreshUser();
 	}, [refreshUser]);
 
-	const requestOtp = async (email: string) => {
-		await fetchApi("/auth/email/request", {
-			method: "POST",
-			body: JSON.stringify({ email }),
-		});
-	};
-
-	const loginWithOtp = async (email: string, otp: string) => {
-		await fetchApi("/auth/email/otp", {
-			method: "POST",
-			body: JSON.stringify({ email, otp }),
-		});
-		await refreshUser();
+	const loginWithGoogle = async () => {
+		try {
+			const res = await fetchApi<{ url: string }>("/auth/oauth/google/url?intent=LOGIN");
+			if (res && res.url) {
+				window.location.href = res.url;
+			}
+		} catch (error) {
+			console.error("Failed to start Google sign-in", error);
+		}
 	};
 
 	const logout = async () => {
@@ -93,8 +92,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 				user,
 				isAuthenticated: !!user,
 				isInitializing,
-				requestOtp,
-				loginWithOtp,
+				loginWithGoogle,
 				logout,
 				refreshUser,
 				updateProfile,

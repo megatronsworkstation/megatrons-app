@@ -10,5 +10,5 @@ export const AUTH_CONFIG = {
 	SIGN_IN_ROUTE: "/sign-in",
 
 	// Explicit whitelist of routes accessible without authentication
-	PUBLIC_ROUTES: ["/sign-in", "/sign-up", "/catalog"],
+	PUBLIC_ROUTES: ["/sign-in", "/sign-up", "/catalog", "/api"],
 };

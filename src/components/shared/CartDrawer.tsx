@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useCart, CartItem } from '@/context/CartContext';
+import { useAuth } from '@/context/AuthContext';
 import { formatKobo } from '@/lib/helpers';
 import { BANK_DETAILS } from '@/lib/mock-data';
 import { fetchApi } from '@/lib/api';
@@ -16,6 +17,7 @@ const MISC_ITEMS = [
 ];
 
 export function CartDrawer() {
+  const { user } = useAuth();
   const { 
     isDrawerOpen, 
     setIsDrawerOpen, 
@@ -355,12 +357,24 @@ export function CartDrawer() {
                 <span className="text-zinc-400">Total</span>
                 <span className="text-2xl font-bold text-amber-500">{formatKobo(cartTotal)}</span>
               </div>
-              <Button 
-                onClick={() => setViewState('checkout')}
-                className="w-full bg-amber-500 hover:bg-amber-600 text-zinc-950 font-bold py-6 text-lg"
-              >
-                Proceed to Checkout
-              </Button>
+              {!user?.profileComplete ? (
+                <div className="space-y-3">
+                  <p className="text-xs text-amber-500 text-center">Please complete your profile to checkout.</p>
+                  <Button 
+                    onClick={() => { setIsDrawerOpen(false); window.location.href = '/profile'; }}
+                    className="w-full bg-zinc-800 hover:bg-zinc-700 text-zinc-100 font-bold py-6 text-lg border border-amber-500/20"
+                  >
+                    Complete Profile
+                  </Button>
+                </div>
+              ) : (
+                <Button 
+                  onClick={() => setViewState('checkout')}
+                  className="w-full bg-amber-500 hover:bg-amber-600 text-zinc-950 font-bold py-6 text-lg"
+                >
+                  Proceed to Checkout
+                </Button>
+              )}
             </div>
           </>
         )}

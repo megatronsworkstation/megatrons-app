@@ -99,9 +99,9 @@ export default function DashboardPage() {
           className="mb-6"
         >
           <h1 className="text-2xl font-bold text-zinc-100">
-            {greeting}, <span className="text-amber-500">{user.preferredName}</span>
+            {greeting}, <span className="text-amber-500">{user.name?.split(' ')[0] || 'Member'}</span>
           </h1>
-          <p className="text-zinc-400 text-sm mt-1">{user.profession}</p>
+          <p className="text-zinc-400 text-sm mt-1">{user.email}</p>
         </motion.div>
 
         {/* Countdown Timer */}
@@ -172,12 +172,13 @@ export default function DashboardPage() {
           </p>
           <div className="grid grid-cols-2 gap-3">
             {MOCK_PLANS.filter(p => ['basic_4_hours', 'basic_daily'].includes(p.id)).map(plan => {
-              const discountedPrice = plan.priceKobo * (1 - plan.discountPercentage / 100);
+              const discount = plan.discountPercentage || 0;
+              const discountedPrice = plan.priceKobo * (1 - discount / 100);
               return (
                 <Card key={plan.id} className="bg-zinc-900 border-zinc-800 flex flex-col justify-between">
                   <CardContent className="p-4">
                     <p className="text-sm font-semibold text-zinc-100 mb-1">{plan.name}</p>
-                    <p className="text-xs text-zinc-400 mb-3">{formatPlanDuration(plan.durationUnits, plan.type)}</p>
+                    <p className="text-xs text-zinc-400 mb-3">{formatPlanDuration(plan.durationUnits || 1, plan.type)}</p>
                     <p className="text-lg font-bold text-amber-500">{formatKobo(discountedPrice)}</p>
                   </CardContent>
                 </Card>

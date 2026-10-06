@@ -10,7 +10,7 @@ interface AppHeaderProps {
 }
 
 export function AppHeader({ title = "Megatron's", subtitle }: AppHeaderProps) {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, user } = useAuth();
   const { items, setIsDrawerOpen } = useCart();
   
   const itemCount = items.reduce((total, item) => total + item.quantity, 0);
@@ -49,6 +49,18 @@ export function AppHeader({ title = "Megatron's", subtitle }: AppHeaderProps) {
           )}
         </div>
       </div>
+      
+      {/* Profile Completion Banner */}
+      {user && !user.profileComplete && (
+        <div className="bg-amber-500/10 border-b border-amber-500/20 px-4 py-2 flex items-center justify-between">
+          <p className="text-xs text-amber-500">
+            Please complete your profile to make purchases.
+          </p>
+          <a href="/profile" className="text-xs font-semibold text-amber-400 hover:text-amber-300">
+            Complete Now &rarr;
+          </a>
+        </div>
+      )}
     </header>
   );
 }
