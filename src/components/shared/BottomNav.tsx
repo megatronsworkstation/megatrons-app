@@ -6,6 +6,8 @@ import { LayoutDashboard, BookOpen, Activity, User } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { motion } from 'motion/react';
 
+import { useAuth } from '@/context/AuthContext';
+
 const NAV_ITEMS = [
   { href: '/dashboard', label: 'Home', icon: LayoutDashboard },
   { href: '/catalog', label: 'Plans', icon: BookOpen },
@@ -15,6 +17,9 @@ const NAV_ITEMS = [
 
 export function BottomNav() {
   const pathname = usePathname();
+  const { isAuthenticated } = useAuth();
+
+  if (!isAuthenticated) return null;
 
   return (
     <nav className="fixed bottom-0 left-0 right-0 z-50 border-t border-zinc-800/80 bg-zinc-950/90 backdrop-blur-xl safe-area-bottom">

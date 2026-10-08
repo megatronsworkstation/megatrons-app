@@ -20,12 +20,11 @@ export function applyDiscount(priceKobo: number, discountPercentage: number): nu
  * @example formatPlanDuration(4, 'hourly') => "4 hours"
  * @example formatPlanDuration(20, 'monthly') => "20 days"
  */
-export function formatPlanDuration(units: number, type: 'hourly' | 'daily' | 'monthly'): string {
+export function formatPlanDuration(units: number, type: string): string {
   switch (type) {
     case 'hourly':
       return `${units} hour${units !== 1 ? 's' : ''}`;
     case 'daily':
-      return `${units} day${units !== 1 ? 's' : ''}`;
     case 'monthly':
       return `${units} day${units !== 1 ? 's' : ''}`;
     default:

@@ -2,70 +2,153 @@ import type { Plan, CustomerSubscription, Transaction, CustomerGoal, SessionLog 
 
 // ─── Plans Catalog ───────────────────────────────────────────────
 export const MOCK_PLANS: Plan[] = [
+  // Basic Plans
   {
-    id: 'plan_hourly_4',
-    name: '4-Hour Flex',
-    type: 'hourly',
-    priceKobo: 200000, // ₦2,000
-    durationUnits: 4,
+    id: 'basic_1_hour',
+    name: '1-Hour Flex',
+    type: 'basic',
+    priceKobo: 100000, // ₦1,000
+    durationUnits: 1,
+    durationLabel: '1 Hour',
     description: 'Perfect for quick work sessions—drop in, lock in, and ship.',
     perks: ['Starlink Internet', '24/7 Solar Power', 'Free Coffee', 'Power Outlets'],
-    discountPercentage: 30,
+    discountPercentage: 0,
     isActive: true,
   },
   {
-    id: 'plan_hourly_8',
-    name: '8-Hour Power',
-    type: 'hourly',
-    priceKobo: 350000, // ₦3,500
-    durationUnits: 8,
-    description: 'A full workday of uninterrupted focus with all amenities included.',
-    perks: ['Starlink Internet', '24/7 Solar Power', 'Free Coffee', 'Power Outlets', 'Locker Access'],
-    discountPercentage: 30,
+    id: 'basic_4_hours',
+    name: '4-Hour Flex',
+    type: 'basic',
+    priceKobo: 300000, // ₦3,000
+    durationUnits: 4,
+    durationLabel: '4 Hours',
+    description: 'A half workday of uninterrupted focus with all amenities included.',
+    perks: ['Starlink Internet', '24/7 Solar Power', 'Free Coffee', 'Power Outlets'],
+    discountPercentage: 0,
     isActive: true,
   },
   {
-    id: 'plan_daily_1',
+    id: 'basic_daily',
     name: 'Daily Unlimited',
-    type: 'daily',
-    priceKobo: 500000, // ₦5,000
+    type: 'basic',
+    priceKobo: 450000, // ₦4,500
     durationUnits: 1,
+    durationLabel: '1 Day',
     description: 'Unlimited access for a full day. Come early, leave late.',
-    perks: ['Starlink Internet', '24/7 Solar Power', 'Free Coffee', 'Power Outlets', 'Locker Access', 'Meeting Room (1hr)'],
-    discountPercentage: 30,
+    perks: ['Starlink Internet', '24/7 Solar Power', 'Free Coffee', 'Power Outlets', 'Locker Access'],
+    discountPercentage: 0,
     isActive: true,
   },
   {
-    id: 'plan_daily_5',
-    name: '5-Day Sprint',
-    type: 'daily',
-    priceKobo: 2000000, // ₦20,000
-    durationUnits: 5,
+    id: 'basic_weekly',
+    name: 'Weekly Sprint',
+    type: 'basic',
+    priceKobo: 2250000, // ₦22,500
+    durationUnits: 7,
+    durationLabel: '1 Week',
     description: 'A full work week to crush your goals with a dedicated desk.',
-    perks: ['Starlink Internet', '24/7 Solar Power', 'Free Coffee', 'Power Outlets', 'Locker Access', 'Meeting Room (2hr)', 'Priority Seating'],
-    discountPercentage: 30,
+    perks: ['Starlink Internet', '24/7 Solar Power', 'Free Coffee', 'Power Outlets', 'Locker Access', 'Priority Seating'],
+    discountPercentage: 0,
     isActive: true,
   },
   {
-    id: 'plan_monthly_20',
+    id: 'basic_monthly',
     name: 'Monthly Resident',
-    type: 'monthly',
-    priceKobo: 6000000, // ₦60,000
-    durationUnits: 20,
-    description: '20 days of premium access. Your home base for the month.',
-    perks: ['Starlink Internet', '24/7 Solar Power', 'Free Coffee', 'Power Outlets', 'Locker Access', 'Meeting Room (5hr)', 'Priority Seating', 'Community Events', 'Mail Handling'],
-    discountPercentage: 30,
+    type: 'basic',
+    priceKobo: 7500000, // ₦75,000
+    durationUnits: 30,
+    durationLabel: '1 Month',
+    description: '30 days of premium access. Your home base for the month.',
+    perks: ['Starlink Internet', '24/7 Solar Power', 'Free Coffee', 'Power Outlets', 'Locker Access', 'Priority Seating', 'Community Events', 'Mail Handling'],
+    discountPercentage: 0,
+    isActive: true,
+  },
+  
+  // VIP Plans (Prices doubled, no 1 hour)
+  {
+    id: 'vip_4_hours',
+    name: 'VIP 4-Hour Flex',
+    type: 'vip',
+    priceKobo: 600000, // ₦6,000
+    durationUnits: 4,
+    durationLabel: '4 Hours',
+    description: 'A half workday in the premium VIP lounge.',
+    perks: ['VIP Lounge Access', 'Starlink Internet', '24/7 Solar Power', 'Premium Coffee & Snacks', 'Power Outlets', 'Ergonomic Setup'],
+    discountPercentage: 0,
     isActive: true,
   },
   {
-    id: 'plan_monthly_unlimited',
-    name: 'Monthly Unlimited',
-    type: 'monthly',
-    priceKobo: 10000000, // ₦100,000
+    id: 'vip_daily',
+    name: 'VIP Daily Unlimited',
+    type: 'vip',
+    priceKobo: 900000, // ₦9,000
+    durationUnits: 1,
+    durationLabel: '1 Day',
+    description: 'Unlimited VIP access for a full day.',
+    perks: ['VIP Lounge Access', 'Starlink Internet', '24/7 Solar Power', 'Premium Coffee & Snacks', 'Power Outlets', 'Ergonomic Setup', 'Private Call Booth'],
+    discountPercentage: 0,
+    isActive: true,
+  },
+  {
+    id: 'vip_weekly',
+    name: 'VIP Weekly Sprint',
+    type: 'vip',
+    priceKobo: 4500000, // ₦45,000
+    durationUnits: 7,
+    durationLabel: '1 Week',
+    description: 'A full work week in the VIP lounge.',
+    perks: ['VIP Lounge Access', 'Starlink Internet', '24/7 Solar Power', 'Premium Coffee & Snacks', 'Power Outlets', 'Ergonomic Setup', 'Private Call Booth', 'Dedicated Support'],
+    discountPercentage: 0,
+    isActive: true,
+  },
+  {
+    id: 'vip_monthly',
+    name: 'VIP Monthly Resident',
+    type: 'vip',
+    priceKobo: 15000000, // ₦150,000
     durationUnits: 30,
-    description: 'Unlimited access, every day of the month. The ultimate commitment.',
-    perks: ['Starlink Internet', '24/7 Solar Power', 'Free Coffee', 'Power Outlets', 'Locker Access', 'Meeting Room (Unlimited)', 'Priority Seating', 'Community Events', 'Mail Handling', 'Guest Passes (2)'],
-    discountPercentage: 30,
+    durationLabel: '1 Month',
+    description: '30 days of VIP premium access. The ultimate workstation experience.',
+    perks: ['VIP Lounge Access', 'Starlink Internet', '24/7 Solar Power', 'Premium Coffee & Snacks', 'Power Outlets', 'Ergonomic Setup', 'Private Call Booth', 'Dedicated Support', 'Meeting Room (10hr)'],
+    discountPercentage: 0,
+    isActive: true,
+  },
+
+  // Extras
+  {
+    id: 'extra_conf_30',
+    name: '30-Capacity Conference Hall',
+    type: 'extras',
+    priceKobo: 5000000, // ₦50,000
+    durationUnits: 1,
+    durationLabel: 'Per Event',
+    description: 'Perfect for mid-sized meetups, workshops, and team offsites.',
+    perks: ['Projector & Screen', 'PA System', 'Whiteboard', 'Air Conditioning', 'High-Speed Wi-Fi', 'Coffee Station'],
+    discountPercentage: 0,
+    isActive: true,
+  },
+  {
+    id: 'extra_conf_50',
+    name: '50-Capacity Conference Hall',
+    type: 'extras',
+    priceKobo: 10000000, // ₦100,000
+    durationUnits: 1,
+    durationLabel: 'Per Event',
+    description: 'Large space for major events, seminars, and corporate trainings.',
+    perks: ['Dual Projectors', 'Advanced PA System', 'Multiple Whiteboards', 'Air Conditioning', 'High-Speed Wi-Fi', 'Premium Coffee Station', 'Catering Area'],
+    discountPercentage: 0,
+    isActive: true,
+  },
+  {
+    id: 'extra_custom',
+    name: 'Custom Package',
+    type: 'extras',
+    priceKobo: 0, // ₦0
+    durationUnits: 0,
+    durationLabel: 'Custom',
+    description: 'Reach out to us directly to create a customized plan tailored perfectly to your specific requirements.',
+    perks: ['Dedicated Account Manager', 'Customized Layout', 'Flexible Scheduling', 'Volume Discounts'],
+    discountPercentage: 0,
     isActive: true,
   },
 ];
@@ -74,9 +157,9 @@ export const MOCK_PLANS: Plan[] = [
 export const MOCK_SUBSCRIPTION: CustomerSubscription = {
   id: 'sub_001',
   userId: 'usr_dev_001',
-  planId: 'plan_monthly_20',
+  planId: 'basic_monthly',
   plan: MOCK_PLANS[4], // Monthly Resident
-  unitsTotal: 20,
+  unitsTotal: 30,
   unitsRemaining: 14,
   status: 'active',
   firstUsedAt: '2026-09-22T08:30:00Z',
@@ -89,8 +172,8 @@ export const MOCK_TRANSACTIONS: Transaction[] = [
   {
     id: 'txn_001',
     userId: 'usr_dev_001',
-    planId: 'plan_monthly_20',
-    amountKobo: 4200000, // ₦42,000 (after 30% discount)
+    planId: 'basic_monthly',
+    amountKobo: 7500000, 
     paymentMethod: 'bank_transfer',
     reference: 'MGT-2026-09-001',
     receiptImageUrl: '/receipts/receipt_001.jpg',
@@ -100,8 +183,8 @@ export const MOCK_TRANSACTIONS: Transaction[] = [
   {
     id: 'txn_002',
     userId: 'usr_dev_001',
-    planId: 'plan_daily_1',
-    amountKobo: 350000, // ₦3,500 (after 30% discount)
+    planId: 'basic_daily',
+    amountKobo: 450000, 
     paymentMethod: 'bank_transfer',
     reference: 'MGT-2026-08-015',
     receiptImageUrl: '/receipts/receipt_002.jpg',
@@ -111,8 +194,8 @@ export const MOCK_TRANSACTIONS: Transaction[] = [
   {
     id: 'txn_003',
     userId: 'usr_dev_001',
-    planId: 'plan_hourly_4',
-    amountKobo: 140000, // ₦1,400 (after 30% discount)
+    planId: 'basic_4_hours',
+    amountKobo: 300000, 
     paymentMethod: 'cash',
     reference: 'MGT-2026-07-022',
     status: 'successful',

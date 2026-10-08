@@ -2,24 +2,22 @@
 
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '@/context/AuthContext';
-import { MOCK_SUBSCRIPTION, MOCK_PLANS } from '@/lib/mock-data';
-import { getGreeting, formatKobo, formatPlanDuration } from '@/lib/helpers';
+import { getGreeting, formatKobo } from '@/lib/helpers';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Calendar, Clock, Zap, Megaphone } from 'lucide-react';
 import { motion } from 'motion/react';
 import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
+import { fetchApi } from '@/lib/api';
 
 // Countdown Timer component
-const SessionCountdown = () => {
+const SessionCountdown = ({ expiresAt }: { expiresAt: string | null }) => {
   const [timeLeft, setTimeLeft] = useState({ hours: 0, minutes: 0, seconds: 0 });
   
   useEffect(() => {
-    // For demo purposes, we'll set the end of the session to 2 hours from when the component mounts
-    // In a real app, this would come from the server or the user's actual check-in time
-    const endTime = new Date();
-    endTime.setHours(endTime.getHours() + 2); 
+    if (!expiresAt) return;
+    const endTime = new Date(expiresAt);
     
     const interval = setInterval(() => {
       const now = new Date();
@@ -38,7 +36,9 @@ const SessionCountdown = () => {
     }, 1000);
     
     return () => clearInterval(interval);
-  }, []);
+  }, [expiresAt]);
+
+  if (!expiresAt) return null;
 
   const totalMinutes = timeLeft.hours * 60 + timeLeft.minutes;
   
@@ -78,16 +78,36 @@ const SessionCountdown = () => {
 
 export default function DashboardPage() {
   const { user } = useAuth();
+  const [activeSession, setActiveSession] = useState<any>(null);
+  const [plans, setPlans] = useState<any[]>([]);
   
+  useEffect(() => {
+    async function loadData() {
+      try {
+        const sessionRes = await fetchApi<any>('/me/sessions/active');
+        setActiveSession(sessionRes.session);
+        
+        const plansRes = await fetchApi<{ items: any[] }>('/plans');
+        setPlans(plansRes.items.slice(0, 2));
+      } catch (err) {
+        console.error(err);
+      }
+    }
+    if (user) {
+      loadData();
+    }
+  }, [user]);
+
   if (!user) return null;
 
   const greeting = getGreeting();
   
-  // Demo calculations for the pass card
-  const totalDays = 20;
-  const daysUsed = 6; // To show 14 of 20 remaining
+  // Real calculations for the pass card
+  const totalDays = activeSession?.planSnapshot?.durationValue || 0;
+  const daysUsed = activeSession?.daysUsed || 0;
   const daysRemaining = totalDays - daysUsed;
-  const progressPercentage = (daysUsed / totalDays) * 100;
+  const progressPercentage = totalDays > 0 ? (daysUsed / totalDays) * 100 : 0;
+  const planType = activeSession?.planSnapshot?.durationUnit === 'HOURS' ? 'Hourly' : 'Daily';
 
   return (
     <div className="min-h-screen bg-zinc-950 pb-20">
@@ -99,62 +119,84 @@ export default function DashboardPage() {
           className="mb-6"
         >
           <h1 className="text-2xl font-bold text-zinc-100">
-            {greeting}, <span className="text-amber-500">{user.preferredName}</span>
+            {greeting}, <span className="text-amber-500">{user.name?.split(' ')[0] || 'Member'}</span>
           </h1>
-          <p className="text-zinc-400 text-sm mt-1">{user.profession}</p>
+          <p className="text-zinc-400 text-sm mt-1">{user.email}</p>
         </motion.div>
 
-        {/* Countdown Timer */}
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.1 }}
-        >
-          <SessionCountdown />
-        </motion.div>
+        {activeSession ? (
+          <>
+            {/* Countdown Timer */}
+            <motion.div
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.1 }}
+            >
+              <SessionCountdown expiresAt={activeSession.expiresAt} />
+            </motion.div>
 
-        {/* Active Pass Visual Card */}
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.2 }}
-        >
-          <Card className="bg-zinc-900 border-zinc-800 mb-6 overflow-hidden relative">
-            <div className="absolute top-0 right-0 w-32 h-32 bg-amber-500/10 rounded-full blur-3xl -mr-10 -mt-10 pointer-events-none" />
-            
-            <CardHeader className="pb-2">
-              <div className="flex justify-between items-start">
-                <div>
-                  <p className="text-xs font-medium text-amber-500 mb-1 uppercase tracking-wider">Active Pass</p>
-                  <CardTitle className="text-xl text-zinc-100">{MOCK_SUBSCRIPTION.plan.name}</CardTitle>
-                </div>
-                <Badge className="bg-emerald-500/10 text-emerald-500 hover:bg-emerald-500/20 border-emerald-500/20">
-                  Active
-                </Badge>
-              </div>
-            </CardHeader>
-            <CardContent>
-              <div className="mt-4">
-                <div className="flex justify-between text-sm mb-2">
-                  <span className="text-zinc-400">Balance</span>
-                  <span className="font-medium text-zinc-200">{daysRemaining} of {totalDays} days remaining</span>
-                </div>
-                {/* Progress Bar */}
-                <div className="w-full bg-zinc-800 rounded-full h-2.5 mb-4 overflow-hidden">
-                  <div 
-                    className="bg-amber-500 h-2.5 rounded-full" 
-                    style={{ width: `${progressPercentage}%` }}
-                  ></div>
-                </div>
+            {/* Active Pass Visual Card */}
+            <motion.div
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.2 }}
+            >
+              <Card className="bg-zinc-900 border-zinc-800 mb-6 overflow-hidden relative">
+                <div className="absolute top-0 right-0 w-32 h-32 bg-amber-500/10 rounded-full blur-3xl -mr-10 -mt-10 pointer-events-none" />
                 
-                <div className="flex items-center text-xs text-zinc-500 mt-4 pt-4 border-t border-zinc-800/50">
-                  <Calendar className="w-3.5 h-3.5 mr-1.5" />
-                  <span>Expires {MOCK_SUBSCRIPTION.expiresAt ? format(new Date(MOCK_SUBSCRIPTION.expiresAt), 'MMM d, yyyy') : 'Never'}</span>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </motion.div>
+                <CardHeader className="pb-2">
+                  <div className="flex justify-between items-start">
+                    <div>
+                      <p className="text-xs font-medium text-amber-500 mb-1 uppercase tracking-wider">Active Pass</p>
+                      <CardTitle className="text-xl text-zinc-100">{activeSession.planSnapshot.title}</CardTitle>
+                    </div>
+                    <Badge className="bg-emerald-500/10 text-emerald-500 hover:bg-emerald-500/20 border-emerald-500/20">
+                      Active
+                    </Badge>
+                  </div>
+                </CardHeader>
+                <CardContent>
+                  <div className="mt-4">
+                    {activeSession.planSnapshot.durationUnit === 'DAYS' && (
+                      <>
+                        <div className="flex justify-between text-sm mb-2">
+                          <span className="text-zinc-400">Balance</span>
+                          <span className="font-medium text-zinc-200">{daysRemaining} of {totalDays} days remaining</span>
+                        </div>
+                        {/* Progress Bar */}
+                        <div className="w-full bg-zinc-800 rounded-full h-2.5 mb-4 overflow-hidden">
+                          <div 
+                            className="bg-amber-500 h-2.5 rounded-full" 
+                            style={{ width: `${progressPercentage}%` }}
+                          ></div>
+                        </div>
+                      </>
+                    )}
+                    
+                    <div className="flex items-center text-xs text-zinc-500 mt-4 pt-4 border-t border-zinc-800/50">
+                      <Calendar className="w-3.5 h-3.5 mr-1.5" />
+                      <span>Expires {activeSession.expiresAt ? format(new Date(activeSession.expiresAt), 'MMM d, yyyy, h:mm a') : 'Never'}</span>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            </motion.div>
+          </>
+        ) : (
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.1 }}
+          >
+             <Card className="bg-zinc-900 border-zinc-800 mb-6 overflow-hidden relative">
+                <CardContent className="p-8 text-center">
+                  <Clock className="w-10 h-10 text-zinc-500 mx-auto mb-4" />
+                  <p className="text-zinc-300 font-medium mb-1">No Active Session</p>
+                  <p className="text-zinc-500 text-sm">Purchase a plan or scan your voucher at the desk to check in.</p>
+                </CardContent>
+             </Card>
+          </motion.div>
+        )}
 
         {/* Suggestions */}
         <motion.div
@@ -171,13 +213,13 @@ export default function DashboardPage() {
             Based on your activity recently, these are the plans we suggest for you.
           </p>
           <div className="grid grid-cols-2 gap-3">
-            {MOCK_PLANS.filter(p => ['plan_hourly_4', 'plan_daily_1'].includes(p.id)).map(plan => {
-              const discountedPrice = plan.priceKobo * (1 - plan.discountPercentage / 100);
+            {plans.map(plan => {
+              const discountedPrice = plan.priceKobo;
               return (
                 <Card key={plan.id} className="bg-zinc-900 border-zinc-800 flex flex-col justify-between">
                   <CardContent className="p-4">
-                    <p className="text-sm font-semibold text-zinc-100 mb-1">{plan.name}</p>
-                    <p className="text-xs text-zinc-400 mb-3">{formatPlanDuration(plan.durationUnits, plan.type)}</p>
+                    <p className="text-sm font-semibold text-zinc-100 mb-1">{plan.title}</p>
+                    <p className="text-xs text-zinc-400 mb-3">{plan.durationValue} {plan.durationUnit}</p>
                     <p className="text-lg font-bold text-amber-500">{formatKobo(discountedPrice)}</p>
                   </CardContent>
                 </Card>
