@@ -33,20 +33,22 @@ export default function CatalogPage() {
       try {
         const res = await fetchApi<{ items: any[] }>("/plans");
         
-        const mappedPlans: Plan[] = res.items.map((p) => {
+        const mappedPlans: Plan[] = res.items
+          .filter((p) => !p.title.toLowerCase().includes('add-on'))
+          .map((p) => {
           let type: PlanType = "basic";
           const lowerTitle = p.title.toLowerCase();
           
           if (lowerTitle.includes("vip")) {
             type = "vip";
-          } else if (lowerTitle.includes("custom") || lowerTitle.includes("conference") || lowerTitle.includes("capacity")) {
+          } else if (lowerTitle.includes("custom") || lowerTitle.includes("hall") || lowerTitle.includes("capacity")) {
             type = "extras";
           }
 
           return {
             id: p.id,
             name: p.title,
-            description: p.accessSummary,
+            description: '',
             priceKobo: p.priceKobo,
             type: type,
             perks: p.perks,
@@ -138,7 +140,7 @@ export default function CatalogPage() {
                     <h3 className="font-bold text-zinc-100">{plan.name}</h3>
                     <ChevronDown className={`w-5 h-5 text-zinc-500 transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
                   </div>
-                  <p className="text-xs text-zinc-400 line-clamp-1">{plan.description}</p>
+                  {plan.description && <p className="text-xs text-zinc-400 line-clamp-1">{plan.description}</p>}
                 </div>
                 
                 <div className="flex items-center justify-between sm:justify-end gap-4 mt-2 sm:mt-0">
@@ -183,15 +185,17 @@ export default function CatalogPage() {
                     className="border-t border-zinc-800/50 overflow-hidden"
                   >
                     <div className="p-4 bg-zinc-900/50">
-                      <p className="text-sm text-zinc-300 mb-4 leading-relaxed">
-                        {plan.description}
-                      </p>
+                      {plan.description && (
+                        <p className="text-sm text-zinc-300 mb-4 leading-relaxed">
+                          {plan.description}
+                        </p>
+                      )}
                       <h4 className="text-xs font-semibold text-zinc-500 uppercase tracking-wider mb-3">Included Perks</h4>
                       <ul className="space-y-2">
-                        {plan.perks.map((feature: string, i: number) => (
+                        {(typeof plan.perks === 'string' ? plan.perks.split(',').map(s => s.trim()).filter(Boolean) : plan.perks).map((feature: any, i: number) => (
                           <li key={i} className="flex items-start text-sm text-zinc-300">
                             <Check className="w-4 h-4 text-amber-500 mr-2.5 shrink-0 mt-0.5" />
-                            <span>{feature}</span>
+                            <span>{typeof feature === 'string' ? feature : feature.label}</span>
                           </li>
                         ))}
                       </ul>

@@ -29,14 +29,15 @@ export default function PlansPage() {
     async function loadPlans() {
       try {
         const res = await fetchApi<{ items: any[] }>("/plans");
-        
-        const mappedPlans: Plan[] = res.items.map((p) => {
+        const mappedPlans: Plan[] = res.items
+          .filter((p) => !p.title.toLowerCase().includes('add-on'))
+          .map((p) => {
           let type: PlanType = "basic";
           const lowerTitle = p.title.toLowerCase();
           
           if (lowerTitle.includes("vip")) {
             type = "vip";
-          } else if (lowerTitle.includes("custom") || lowerTitle.includes("conference") || lowerTitle.includes("capacity")) {
+          } else if (lowerTitle.includes("custom") || lowerTitle.includes("hall") || lowerTitle.includes("capacity")) {
             type = "extras";
           }
 
@@ -171,10 +172,10 @@ export default function PlansPage() {
                       </p>
                       <h4 className="text-xs font-semibold text-zinc-500 uppercase tracking-wider mb-3">Included Perks</h4>
                       <ul className="space-y-2">
-                        {plan.perks.map((feature: string, i: number) => (
+                        {plan.perks.map((feature: any, i: number) => (
                           <li key={i} className="flex items-start text-sm text-zinc-300">
                             <Check className="w-4 h-4 text-amber-500 mr-2.5 shrink-0 mt-0.5" />
-                            <span>{feature}</span>
+                            <span>{typeof feature === 'string' ? feature : feature.label}</span>
                           </li>
                         ))}
                       </ul>
