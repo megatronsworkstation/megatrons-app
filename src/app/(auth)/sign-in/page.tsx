@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { motion } from 'motion/react';
 import { Zap } from 'lucide-react';
@@ -70,6 +71,12 @@ export default function SignInPage() {
           </svg>
           {loading ? 'Connecting to Google...' : 'Continue with Google'}
         </Button>
+      </div>
+
+      <div className="text-center mt-6">
+        <p className="text-sm text-zinc-500">
+          Just browsing? <Link href="/catalog" className="text-amber-500 hover:underline">View Catalog</Link>
+        </p>
       </div>
 
     </motion.div>
