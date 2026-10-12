@@ -64,9 +64,9 @@ export function CartDrawer() {
     const ref = `MGT-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
     setCheckoutReference(ref);
     setPaymentInstructions({
-      bankName: 'Guarantee Trust Bank',
-      accountName: 'Megatron Workstation',
-      accountNumber: '0123456789',
+      bankName: process.env.NEXT_PUBLIC_BANK_NAME || 'Bank Transfer',
+      accountName: process.env.NEXT_PUBLIC_BANK_ACCOUNT_NAME || 'Megatron Workstation',
+      accountNumber: process.env.NEXT_PUBLIC_BANK_ACCOUNT_NUMBER || '',
       paymentReference: ref,
       amountKobo: cartTotal,
       currency: 'NGN',

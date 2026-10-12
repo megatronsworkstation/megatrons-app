@@ -192,7 +192,7 @@ export default function CatalogPage() {
                       )}
                       <h4 className="text-xs font-semibold text-zinc-500 uppercase tracking-wider mb-3">Included Perks</h4>
                       <ul className="space-y-2">
-                        {(typeof plan.perks === 'string' ? plan.perks.split(',').map(s => s.trim()).filter(Boolean) : plan.perks).map((feature: any, i: number) => (
+                        {(Array.isArray(plan.perks) ? plan.perks : String(plan.perks || '').split(',').map((s: string) => s.trim()).filter(Boolean)).map((feature: any, i: number) => (
                           <li key={i} className="flex items-start text-sm text-zinc-300">
                             <Check className="w-4 h-4 text-amber-500 mr-2.5 shrink-0 mt-0.5" />
                             <span>{typeof feature === 'string' ? feature : feature.label}</span>
