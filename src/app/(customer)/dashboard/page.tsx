@@ -4,8 +4,9 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { getGreeting, formatKobo } from '@/lib/helpers';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import Link from 'next/link';
 import { Badge } from '@/components/ui/badge';
-import { Calendar, Clock, Zap, Megaphone } from 'lucide-react';
+import { Calendar, Clock, Zap, Megaphone, Receipt } from 'lucide-react';
 import { motion } from 'motion/react';
 import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
@@ -80,6 +81,7 @@ export default function DashboardPage() {
   const { user } = useAuth();
   const [activeSession, setActiveSession] = useState<any>(null);
   const [plans, setPlans] = useState<any[]>([]);
+  const [purchases, setPurchases] = useState<any[]>([]);
   
   useEffect(() => {
     async function loadData() {
@@ -89,6 +91,9 @@ export default function DashboardPage() {
         
         const plansRes = await fetchApi<{ items: any[] }>('/plans');
         setPlans(plansRes.items.slice(0, 2));
+
+        const purchasesRes = await fetchApi<{ items: any[] }>('/me/purchases');
+        setPurchases(purchasesRes.items.filter((p: any) => p.status === "VERIFIED" || p.status === "PENDING_VERIFICATION"));
       } catch (err) {
         console.error(err);
       }
@@ -103,11 +108,12 @@ export default function DashboardPage() {
   const greeting = getGreeting();
   
   // Real calculations for the pass card
-  const totalDays = activeSession?.planSnapshot?.durationValue || 0;
-  const daysUsed = activeSession?.daysUsed || 0;
-  const daysRemaining = totalDays - daysUsed;
+  const plan = activeSession?.plan || activeSession?.planSnapshot;
+  const totalDays = plan?.durationValue || activeSession?.progress?.daysTotal || 0;
+  const daysUsed = activeSession?.progress?.daysUsed || activeSession?.daysUsed || 0;
+  const daysRemaining = activeSession?.progress?.daysRemaining ?? Math.max(0, totalDays - daysUsed);
   const progressPercentage = totalDays > 0 ? (daysUsed / totalDays) * 100 : 0;
-  const planType = activeSession?.planSnapshot?.durationUnit === 'HOURS' ? 'Hourly' : 'Daily';
+  const planType = plan?.durationUnit === 'HOURS' ? 'Hourly' : 'Daily';
 
   return (
     <div className="min-h-screen bg-zinc-950 pb-20">
@@ -148,7 +154,7 @@ export default function DashboardPage() {
                   <div className="flex justify-between items-start">
                     <div>
                       <p className="text-xs font-medium text-amber-500 mb-1 uppercase tracking-wider">Active Pass</p>
-                      <CardTitle className="text-xl text-zinc-100">{activeSession.planSnapshot.title}</CardTitle>
+                      <CardTitle className="text-xl text-zinc-100">{plan?.title || plan?.name || 'Active Pass'}</CardTitle>
                     </div>
                     <Badge className="bg-emerald-500/10 text-emerald-500 hover:bg-emerald-500/20 border-emerald-500/20">
                       Active
@@ -157,7 +163,7 @@ export default function DashboardPage() {
                 </CardHeader>
                 <CardContent>
                   <div className="mt-4">
-                    {activeSession.planSnapshot.durationUnit === 'DAYS' && (
+                    {plan?.durationUnit === 'DAYS' && (
                       <>
                         <div className="flex justify-between text-sm mb-2">
                           <span className="text-zinc-400">Balance</span>
@@ -195,6 +201,38 @@ export default function DashboardPage() {
                   <p className="text-zinc-500 text-sm">Purchase a plan or scan your voucher at the desk to check in.</p>
                 </CardContent>
              </Card>
+          </motion.div>
+        )}
+
+        {/* Vouchers */}
+        {purchases.length > 0 && (
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.2 }}
+            className="mb-6"
+          >
+            <h2 className="text-sm font-semibold text-zinc-100 mb-3 flex items-center">
+              <Receipt className="w-4 h-4 mr-2 text-amber-500" />
+              Recent Purchases
+            </h2>
+            <div className="space-y-3">
+              {purchases.map(purchase => (
+                <div key={purchase.id}>
+                  <Card className="bg-zinc-900 border-zinc-800 hover:border-amber-500/50 transition-colors cursor-pointer mb-3">
+                    <CardContent className="p-4 flex items-center justify-between">
+                      <div>
+                        <p className="text-sm font-semibold text-zinc-100 mb-1">{purchase.plan?.title || 'Unknown Plan'}</p>
+                        
+                      </div>
+                      <Badge className="bg-amber-500/10 text-amber-500 hover:bg-amber-500/20 border-amber-500/20">
+                        {purchase.status === "VERIFIED" ? "Ready for Check-in" : "Pending Verification"}
+                      </Badge>
+                    </CardContent>
+                  </Card>
+                </div>
+              ))}
+            </div>
           </motion.div>
         )}
 
