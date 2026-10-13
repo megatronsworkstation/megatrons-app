@@ -53,7 +53,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
 	const loginWithGoogle = async () => {
 		try {
-			const res = await fetchApi<{ url: string }>("/auth/oauth/google/url?intent=LOGIN");
+			const returnUrl = typeof window !== 'undefined' ? `${window.location.origin}/dashboard` : '/dashboard';
+			const res = await fetchApi<{ url: string }>(`/auth/oauth/google/url?intent=LOGIN&returnPath=${encodeURIComponent(returnUrl)}`);
 			if (res && res.url) {
 				window.location.href = res.url;
 			}
