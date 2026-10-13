@@ -2,14 +2,10 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { AUTH_CONFIG } from '@/config/auth.config';
 
 export function proxy(request: NextRequest) {
-  // 1. DEVELOPMENT BYPASS: Allow full access while ENFORCE_AUTH is disabled
-  if (!AUTH_CONFIG.ENFORCE_AUTH) {
-    return NextResponse.next();
-  }
-
-  // 2. ENFORCEMENT MODE: Check session cookie against whitelist
   const { pathname } = request.nextUrl;
-  const sessionToken = request.cookies.get(AUTH_CONFIG.AUTH_COOKIE_NAME)?.value;
+  const sessionToken =
+    request.cookies.get(AUTH_CONFIG.AUTH_COOKIE_NAME)?.value ??
+    request.cookies.get('__Host-mg_session')?.value;
 
   const isPublicRoute = AUTH_CONFIG.PUBLIC_ROUTES.some((route) =>
     pathname.startsWith(route)

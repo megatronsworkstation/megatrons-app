@@ -1,7 +1,4 @@
 export const AUTH_CONFIG = {
-	// When false, Edge Middleware passes all requests through (open development mode).
-	// When true, all routes except PUBLIC_ROUTES require a valid session cookie.
-	ENFORCE_AUTH: true,
 
 	// Cookie key where the backend session token will be stored
 	AUTH_COOKIE_NAME: "mg_session",
