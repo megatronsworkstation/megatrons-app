@@ -9,6 +9,7 @@ import { formatKobo } from '@/lib/helpers';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
+import { useCustomerEventListener } from '@/context/RealtimeContext';
 
 export default function ActivityPage() {
   const [activeTab, setActiveTab] = useState<'visits' | 'purchases'>('visits');
@@ -16,24 +17,57 @@ export default function ActivityPage() {
   const [purchases, setPurchases] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    async function loadData() {
-      setLoading(true);
-      try {
-        const [sessionsRes, purchasesRes] = await Promise.all([
-          fetchApi<{ items: any[] }>('/me/sessions'),
-          fetchApi<{ items: any[] }>('/me/purchases'),
-        ]);
-        setSessions(sessionsRes.items || []);
-        setPurchases(purchasesRes.items || []);
-      } catch (err) {
-        console.error(err);
-      } finally {
-        setLoading(false);
-      }
+  const loadData = async (silent = false) => {
+    if (!silent) setLoading(true);
+    try {
+      const [sessionsRes, purchasesRes] = await Promise.all([
+        fetchApi<{ items: any[] }>('/me/sessions'),
+        fetchApi<{ items: any[] }>('/me/purchases'),
+      ]);
+      setSessions(sessionsRes.items || []);
+      setPurchases(purchasesRes.items || []);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      if (!silent) setLoading(false);
     }
+  };
+
+  useEffect(() => {
     loadData();
   }, []);
+
+  // Instant reactive update when staff verifies or rejects payment
+  useCustomerEventListener('PURCHASE_VERIFIED', (event) => {
+    setPurchases((prev) =>
+      prev.map((p) =>
+        p.id === event.purchaseId || p.paymentReference === event.paymentReference
+          ? { ...p, status: 'VERIFIED' }
+          : p
+      )
+    );
+    loadData(true);
+  });
+
+  useCustomerEventListener('PURCHASE_REJECTED', (event) => {
+    setPurchases((prev) =>
+      prev.map((p) =>
+        p.id === event.purchaseId || p.paymentReference === event.paymentReference
+          ? { ...p, status: 'REJECTED', rejectionReason: event.reason }
+          : p
+      )
+    );
+    loadData(true);
+  });
+
+  useCustomerEventListener('SESSION_STARTED', () => {
+    loadData(true);
+  });
+
+  useCustomerEventListener('SESSION_TERMINATED', () => {
+    loadData(true);
+  });
+
 
   const statusColor = (status: string) => {
     switch (status) {

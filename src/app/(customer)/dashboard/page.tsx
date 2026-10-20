@@ -12,7 +12,10 @@ import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { fetchApi } from '@/lib/api';
 
+import { useCustomerEventListener } from '@/context/RealtimeContext';
+
 // Countdown Timer component
+
 const SessionCountdown = ({ expiresAt }: { expiresAt: string | null }) => {
   const [timeLeft, setTimeLeft] = useState({ hours: 0, minutes: 0, seconds: 0 });
   
@@ -83,6 +86,23 @@ export default function DashboardPage() {
   const [plans, setPlans] = useState<any[]>([]);
   const [purchases, setPurchases] = useState<any[]>([]);
   
+  const reloadDashboardData = async () => {
+    try {
+      const [sessionRes, purchasesRes] = await Promise.all([
+        fetchApi<any>('/me/sessions/active'),
+        fetchApi<{ items: any[] }>('/me/purchases'),
+      ]);
+      setActiveSession(sessionRes.session);
+      setPurchases(
+        purchasesRes.items.filter(
+          (p: any) => p.status === 'VERIFIED' || p.status === 'PENDING_VERIFICATION',
+        ),
+      );
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
   useEffect(() => {
     async function loadData() {
       try {
@@ -102,6 +122,41 @@ export default function DashboardPage() {
       loadData();
     }
   }, [user]);
+
+  // Instant update when staff verifies payment
+  useCustomerEventListener('PURCHASE_VERIFIED', (event) => {
+    setPurchases((prev) =>
+      prev.map((p) =>
+        p.id === event.purchaseId || p.paymentReference === event.paymentReference
+          ? { ...p, status: 'VERIFIED' }
+          : p,
+      ),
+    );
+    reloadDashboardData();
+  });
+
+  // Instant update when payment is rejected
+  useCustomerEventListener('PURCHASE_REJECTED', (event) => {
+    setPurchases((prev) =>
+      prev.filter(
+        (p) =>
+          p.id !== event.purchaseId && p.paymentReference !== event.paymentReference,
+      ),
+    );
+    reloadDashboardData();
+  });
+
+  // Instant update when checked in or session starts
+  useCustomerEventListener('SESSION_STARTED', () => {
+    reloadDashboardData();
+  });
+
+  // Instant update when session terminates
+  useCustomerEventListener('SESSION_TERMINATED', () => {
+    setActiveSession(null);
+    reloadDashboardData();
+  });
+
 
   if (!user) return null;
 
