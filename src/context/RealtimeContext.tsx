@@ -118,11 +118,13 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
 
     eventTypes.forEach((type) => {
       channel.on('broadcast', { event: type }, ({ payload }) => {
+        console.log(`[CustomerRealtime] ⚡ Event received [${type}]:`, payload);
         handleIncomingEvent(type, payload);
       });
     });
 
-    channel.subscribe((status) => {
+    channel.subscribe((status, err) => {
+      console.log(`[CustomerRealtime] 📡 Channel "${channelTopic}" status:`, status, err || '');
       if (status === 'SUBSCRIBED') {
         setIsConnected(true);
       } else if (status === 'CLOSED' || status === 'CHANNEL_ERROR') {
