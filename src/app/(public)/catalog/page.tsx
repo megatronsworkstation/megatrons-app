@@ -1,9 +1,9 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "motion/react";
-import { Check, Sparkles, ChevronDown } from "lucide-react";
+import { Sparkles, ChevronDown, Star, Crown } from "lucide-react";
 
 import { fetchApi } from "@/lib/api";
 import { formatKobo } from "@/lib/helpers";
@@ -12,11 +12,12 @@ import { PlanType, Plan } from "@/types";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
+import { getPlanPerkIcon } from "@/lib/plan-icons";
 
 const PLAN_TYPES: { id: PlanType; label: string }[] = [
-  { id: "basic", label: "Basic" },
+  { id: "basic", label: "BASIC" },
   { id: "vip", label: "VIP" },
-  { id: "extras", label: "Extras" },
+  { id: "extras", label: "EXTRAS" },
 ];
 
 export default function CatalogPage() {
@@ -26,7 +27,32 @@ export default function CatalogPage() {
   const [loading, setLoading] = useState(true);
   
   const { isAuthenticated } = useAuth();
-  const { addItem } = useCart();
+  const { addItem, setIsDrawerOpen } = useCart();
+  const router = useRouter();
+
+  // Restore the category and plan after the OAuth redirect returns to the catalog.
+  useEffect(() => {
+    if (!isAuthenticated || loading) return;
+
+    const params = new URLSearchParams(window.location.search);
+    const requestedType = params.get("type");
+    const requestedPlanId = params.get("plan");
+
+    if (PLAN_TYPES.some((type) => type.id === requestedType)) {
+      // Restore navigation state supplied by the sign-in return URL.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setSelectedType(requestedType as PlanType);
+    }
+
+    if (requestedPlanId) {
+      const requestedPlan = plans.find((plan) => plan.id === requestedPlanId);
+      if (requestedPlan) {
+        setSelectedType(requestedPlan.type);
+        setExpandedPlanId(requestedPlan.id);
+        if (params.get("continue") === "cart") setIsDrawerOpen(true);
+      }
+    }
+  }, [isAuthenticated, loading, plans, setIsDrawerOpen]);
 
   useEffect(() => {
     async function loadPlans() {
@@ -80,19 +106,19 @@ export default function CatalogPage() {
   const filteredPlans = plans.filter((plan) => plan.type === selectedType);
 
   return (
-    <div className="max-w-lg mx-auto px-4 py-6 pb-24">
+    <div className="max-w-6xl mx-auto px-4 py-6 pb-24">
       {/* Hero Section */}
       <section className="mb-8 text-center">
-        <h1 className="text-3xl font-bold mb-2 flex items-center justify-center gap-2 text-zinc-100">
-          Power Your Hustle <Sparkles className="w-6 h-6 text-amber-500" />
+        <h1 className="text-3xl font-bold mb-2 flex items-center justify-center gap-2 text-white">
+          Power Your Hustle <Sparkles className="w-6 h-6 text-brand" />
         </h1>
-        <p className="text-zinc-400 text-sm">
+        <p className="text-white/70 text-sm">
           Select the best workspace pass for your productivity.
         </p>
       </section>
 
       {/* Plan Type Toggle */}
-      <div className="bg-zinc-900 p-1 rounded-lg flex mb-6">
+      <div className="bg-surface-deep border border-brand p-1 rounded-lg flex mb-6">
         {PLAN_TYPES.map((type) => (
           <button
             key={type.id}
@@ -101,21 +127,44 @@ export default function CatalogPage() {
               setExpandedPlanId(null);
             }}
             className={cn(
-              "flex-1 py-2.5 text-sm rounded-md transition-colors",
+              "relative flex-1 py-2.5 text-sm rounded-md transition-colors",
               selectedType === type.id
-                ? "bg-amber-500 text-zinc-950 font-semibold shadow-sm"
-                : "text-zinc-400 hover:text-zinc-200"
+                ? type.id === "vip"
+                  ? "bg-vip/15 text-vip font-semibold shadow-sm shadow-vip/20"
+                  : "bg-brand/30 text-brand font-semibold shadow-sm"
+                : "text-white hover:text-brand"
             )}
           >
             {type.label}
+            {type.id === "vip" && selectedType === "vip" && (
+              <motion.span
+                aria-hidden="true"
+                initial={{ opacity: 0, scale: 0.6, rotate: -25 }}
+                animate={{
+                  opacity: 1,
+                  scale: [1, 1.08, 1],
+                  rotate: [0, 12, -8, 0],
+                  y: [0, -2, 0],
+                }}
+                transition={{
+                  opacity: { duration: 0.2 },
+                  scale: { duration: 3, repeat: Infinity, ease: "easeInOut" },
+                  rotate: { duration: 4, repeat: Infinity, ease: "easeInOut" },
+                  y: { duration: 2.5, repeat: Infinity, ease: "easeInOut" },
+                }}
+                className="absolute -top-3 right-2 text-vip drop-shadow-[0_0_6px_var(--vip)]"
+              >
+                <Star className="h-6 w-6 fill-surface-deep stroke-[2.5]" />
+              </motion.span>
+            )}
           </button>
         ))}
       </div>
 
       {/* Plan Cards */}
-      <div className="grid gap-3">
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 lg:gap-6">
         {loading && (
-          <div className="text-center py-10 text-zinc-500 text-sm animate-pulse">
+          <div className="text-center py-10 text-white/60 text-sm animate-pulse">
             Loading plans...
           </div>
         )}
@@ -128,31 +177,44 @@ export default function CatalogPage() {
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: index * 0.1 }}
-              className="bg-zinc-900 border border-zinc-800 rounded-xl overflow-hidden"
+              className={cn(
+                "min-w-0 rounded-xl overflow-hidden transition-shadow",
+                selectedType === "vip"
+                  ? "relative bg-vip/5 border-2 border-vip shadow-lg shadow-vip/10"
+                  : "bg-surface-deep border border-brand"
+              )}
             >
               {/* Pill Header (always visible) */}
               <div 
-                className="p-4 cursor-pointer flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
+                className="p-4 cursor-pointer flex flex-col gap-3"
                 onClick={() => setExpandedPlanId(isExpanded ? null : plan.id)}
               >
                 <div className="flex-1">
                   <div className="flex items-center justify-between mb-1">
-                    <h3 className="font-bold text-zinc-100">{plan.name}</h3>
-                    <ChevronDown className={`w-5 h-5 text-zinc-500 transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
+                      <h3 className="min-w-0 break-words font-bold text-white">{plan.name}</h3>
+                      {selectedType === "vip" && (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-vip/50 bg-vip/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-vip">
+                          <Crown className="h-3 w-3" />
+                          Premium
+                        </span>
+                      )}
+                    </div>
+                    <ChevronDown className={`h-5 w-5 shrink-0 text-white/60 transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
                   </div>
-                  {plan.description && <p className="text-xs text-zinc-400 line-clamp-1">{plan.description}</p>}
+                  {plan.description && <p className="text-xs text-white/70 line-clamp-1">{plan.description}</p>}
                 </div>
                 
-                <div className="flex items-center justify-between sm:justify-end gap-4 mt-2 sm:mt-0">
-                  <div className="text-left sm:text-right">
-                    <div className="font-bold text-amber-500">{plan.priceKobo === 0 ? 'Custom' : formatKobo(plan.priceKobo)}</div>
-                    <div className="text-xs text-zinc-500">{plan.durationLabel}</div>
+                <div className="flex items-center justify-between gap-4">
+                  <div className="min-w-0 text-left">
+                    <div className={cn("break-words font-bold", selectedType === "vip" ? "text-vip" : "text-white")}>{plan.priceKobo === 0 ? 'Custom' : formatKobo(plan.priceKobo)}</div>
+                    <div className="text-xs text-white/70">{plan.durationLabel}</div>
                   </div>
                   
                   {isAuthenticated ? (
                     <Button 
                       size="sm"
-                      className="bg-amber-500 hover:bg-amber-600 text-zinc-950 font-bold shrink-0"
+                      className="bg-brand/30 hover:bg-brand/40 text-white font-bold shrink-0"
                       onClick={(e) => {
                         e.stopPropagation();
                         addItem({ id: plan.id, name: plan.name, priceKobo: plan.priceKobo, type: 'plan' });
@@ -161,15 +223,20 @@ export default function CatalogPage() {
                       Book
                     </Button>
                   ) : (
-                    <Button 
-                      asChild 
+                    <Button
                       size="sm"
-                      className="bg-amber-500 hover:bg-amber-600 text-zinc-950 font-bold shrink-0"
-                      onClick={(e) => e.stopPropagation()}
+                      className="bg-brand/30 hover:bg-brand/40 text-white font-bold shrink-0"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        addItem(
+                          { id: plan.id, name: plan.name, priceKobo: plan.priceKobo, type: "plan" },
+                          false
+                        );
+                        const returnTo = `/catalog?type=${encodeURIComponent(plan.type)}&plan=${encodeURIComponent(plan.id)}&continue=cart`;
+                        router.push(`/sign-in?returnTo=${encodeURIComponent(returnTo)}`);
+                      }}
                     >
-                      <Link href="/sign-in">
-                        Get Started
-                      </Link>
+                      Get Started
                     </Button>
                   )}
                 </div>
@@ -182,19 +249,22 @@ export default function CatalogPage() {
                     initial={{ height: 0, opacity: 0 }}
                     animate={{ height: "auto", opacity: 1 }}
                     exit={{ height: 0, opacity: 0 }}
-                    className="border-t border-zinc-800/50 overflow-hidden"
+                    className="border-t border-brand/30 overflow-hidden"
                   >
-                    <div className="p-4 bg-zinc-900/50">
+                    <div className="p-4 bg-brand/5">
                       {plan.description && (
-                        <p className="text-sm text-zinc-300 mb-4 leading-relaxed">
+                        <p className="text-sm text-white/90 mb-4 leading-relaxed">
                           {plan.description}
                         </p>
                       )}
-                      <h4 className="text-xs font-semibold text-zinc-500 uppercase tracking-wider mb-3">Included Perks</h4>
+                      <h4 className="text-xs font-semibold text-white/70 uppercase tracking-wider mb-3">Included Perks</h4>
                       <ul className="space-y-2">
                         {(Array.isArray(plan.perks) ? plan.perks : String(plan.perks || '').split(',').map((s: string) => s.trim()).filter(Boolean)).map((feature: any, i: number) => (
-                          <li key={i} className="flex items-start text-sm text-zinc-300">
-                            <Check className="w-4 h-4 text-amber-500 mr-2.5 shrink-0 mt-0.5" />
+                          <li key={i} className="flex items-start text-sm text-white/90">
+                            {(() => {
+                              const PerkIcon = getPlanPerkIcon(feature);
+                              return <PerkIcon className={cn("w-4 h-4 mr-2.5 shrink-0 mt-0.5", selectedType === "vip" ? "text-vip" : "text-brand")} />;
+                            })()}
                             <span>{typeof feature === 'string' ? feature : feature.label}</span>
                           </li>
                         ))}
@@ -208,7 +278,7 @@ export default function CatalogPage() {
         })}
         
         {filteredPlans.length === 0 && (
-          <div className="text-center py-10 text-zinc-500 text-sm">
+          <div className="text-center py-10 text-white/60 text-sm">
             No plans found for this category.
           </div>
         )}

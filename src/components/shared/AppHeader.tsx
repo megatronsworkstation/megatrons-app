@@ -1,6 +1,8 @@
 'use client';
 
-import { Zap, ShoppingCart } from 'lucide-react';
+import Image from 'next/image';
+import Link from 'next/link';
+import { ShoppingCart } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useCart } from '@/context/CartContext';
 
@@ -12,53 +14,80 @@ interface AppHeaderProps {
 export function AppHeader({ title = "Megatron's", subtitle }: AppHeaderProps) {
   const { isAuthenticated, user } = useAuth();
   const { items, setIsDrawerOpen } = useCart();
-  
+
   const itemCount = items.reduce((total, item) => total + item.quantity, 0);
+
+  // Keep this container width in sync with your page content wrapper
+  const container = 'mx-auto w-full max-w-lg md:max-w-3xl lg:max-w-6xl px-4 sm:px-6';
+
   return (
     <header className="sticky top-0 z-40 border-b border-zinc-800/50 bg-zinc-950/80 backdrop-blur-xl">
-      <div className="mx-auto max-w-lg flex items-center justify-between px-4 py-3">
-        <div className="flex items-center gap-2">
-          <div className="flex items-center justify-center w-8 h-8 rounded-lg bg-amber-500/15">
-            <Zap className="h-4 w-4 text-amber-500" />
+      <div className={`${container} flex items-center justify-between gap-3 py-3 md:py-4`}>
+        {/* Brand */}
+        <Link
+          href="/"
+          aria-label="Megatron's Workstation home"
+          className="flex min-w-0 items-center gap-2 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand md:gap-3"
+        >
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand/15 md:h-10 md:w-10">
+            <Image
+              src="/images/megatron-icon.png"
+              alt=""
+              width={20}
+              height={20}
+              className="object-contain md:h-6 md:w-6"
+            />
           </div>
-          <div>
-            <h1 className="text-sm font-bold text-zinc-100 leading-tight">{title}</h1>
+          <div className="min-w-0">
+            <h1 className="truncate text-sm font-bold leading-tight text-zinc-100 md:text-base">
+              {title}
+            </h1>
             {subtitle && (
-              <p className="text-[10px] text-zinc-500 leading-tight">{subtitle}</p>
+              <p className="truncate text-[10px] leading-tight text-zinc-500 md:text-xs">
+                {subtitle}
+              </p>
             )}
           </div>
-        </div>
-        <div className="flex items-center gap-4">
-          <span className="inline-flex items-center gap-1 text-[10px] text-emerald-400 bg-emerald-500/10 px-2 py-1 rounded-full">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+        </Link>
+
+        {/* Actions */}
+        <div className="flex shrink-0 items-center gap-2 sm:gap-4">
+          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-1 text-[10px] text-emerald-400 md:text-xs">
+            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
             Online
           </span>
-          
+
           {isAuthenticated && (
-            <button 
+            <button
               onClick={() => setIsDrawerOpen(true)}
-              className="relative p-2 -mr-2 text-zinc-400 hover:text-amber-500 transition-colors rounded-full hover:bg-zinc-900"
+              aria-label={`Open cart${itemCount > 0 ? `, ${itemCount} items` : ''}`}
+              className="relative flex h-10 w-10 items-center justify-center rounded-full text-zinc-400 transition-colors hover:bg-zinc-900 hover:text-brand md:h-11 md:w-11"
             >
-              <ShoppingCart className="w-5 h-5" />
+              <ShoppingCart className="h-5 w-5 md:h-6 md:w-6" />
               {itemCount > 0 && (
-                <span className="absolute top-0 right-0 w-4 h-4 bg-amber-500 text-zinc-950 text-[9px] font-bold rounded-full flex items-center justify-center">
-                  {itemCount}
+                <span className="absolute right-0 top-0 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand px-1 text-[9px] font-bold text-brand-foreground">
+                  {itemCount > 99 ? '99+' : itemCount}
                 </span>
               )}
             </button>
           )}
         </div>
       </div>
-      
+
       {/* Profile Completion Banner */}
       {user && !user.profileComplete && (
-        <div className="bg-amber-500/10 border-b border-amber-500/20 px-4 py-2 flex items-center justify-between">
-          <p className="text-xs text-amber-500">
-            Please complete your profile to make purchases.
-          </p>
-          <a href="/profile" className="text-xs font-semibold text-amber-400 hover:text-amber-300">
-            Complete Now &rarr;
-          </a>
+        <div className="border-t border-brand/20 bg-brand/10">
+          <div className={`${container} flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2`}>
+            <p className="text-xs text-brand md:text-sm">
+              Please complete your profile to make purchases.
+            </p>
+            <Link
+              href="/profile"
+              className="text-xs font-semibold text-brand hover:text-brand/80 md:text-sm"
+            >
+              Complete Now &rarr;
+            </Link>
+          </div>
         </div>
       )}
     </header>

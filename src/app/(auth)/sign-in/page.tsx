@@ -8,6 +8,17 @@ import { Zap } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/context/AuthContext';
 
+function getReturnTo() {
+  const params = new URLSearchParams(window.location.search);
+  const requestedPath = params.get('returnTo') || params.get('redirectTo');
+  if (!requestedPath) return '/dashboard';
+
+  const safeUrl = new URL(requestedPath, window.location.origin);
+  return safeUrl.origin === window.location.origin
+    ? `${safeUrl.pathname}${safeUrl.search}${safeUrl.hash}`
+    : '/dashboard';
+}
+
 export default function SignInPage() {
   const router = useRouter();
   const { loginWithGoogle, isAuthenticated } = useAuth();
@@ -15,13 +26,13 @@ export default function SignInPage() {
 
   useEffect(() => {
     if (isAuthenticated) {
-      router.push('/dashboard');
+      router.push(getReturnTo());
     }
   }, [isAuthenticated, router]);
 
   const handleGoogleSignIn = async () => {
     setLoading(true);
-    await loginWithGoogle();
+    await loginWithGoogle(getReturnTo());
     // No finally block needed; either redirects to Google or fails.
     setLoading(false); 
   };
@@ -34,8 +45,8 @@ export default function SignInPage() {
       className="space-y-6"
     >
       <div className="flex flex-col items-center space-y-4 text-center">
-        <div className="flex h-12 w-12 items-center justify-center rounded-full bg-amber-500/10">
-          <Zap className="h-6 w-6 text-amber-500" />
+        <div className="flex h-12 w-12 items-center justify-center rounded-full bg-brand/10">
+          <Zap className="h-6 w-6 text-brand" />
         </div>
         <div className="space-y-2">
           <h1 className="text-2xl font-bold tracking-tight text-zinc-50">Welcome to Megatron</h1>
@@ -48,7 +59,7 @@ export default function SignInPage() {
       <div className="space-y-4">
         <Button 
           onClick={handleGoogleSignIn}
-          className="w-full bg-amber-500 hover:bg-amber-600 text-zinc-950 font-medium h-12"
+          className="w-full bg-brand hover:bg-brand-hover text-brand-foreground font-medium h-12"
           disabled={loading}
         >
           <svg className="w-5 h-5 mr-2" viewBox="0 0 24 24">
@@ -75,7 +86,7 @@ export default function SignInPage() {
 
       <div className="text-center mt-6">
         <p className="text-sm text-zinc-500">
-          Just browsing? <Link href="/catalog" className="text-amber-500 hover:underline">View Catalog</Link>
+          Just browsing? <Link href="/catalog" className="text-brand hover:underline">View Catalog</Link>
         </p>
       </div>
 

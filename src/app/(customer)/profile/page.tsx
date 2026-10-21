@@ -47,13 +47,13 @@ export default function ProfilePage() {
   };
 
   return (
-    <div className="max-w-lg mx-auto px-4 py-6 pb-24">
+    <div className="max-w-lg mx-auto px-4 py-6 pb-24 bg-primary">
       <motion.div 
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         className="flex flex-col items-center mb-8"
       >
-        <div className="w-24 h-24 rounded-full bg-amber-500/10 border border-amber-500/20 flex items-center justify-center mb-4 text-amber-500 text-3xl font-bold">
+        <div className="w-24 h-24 rounded-full bg-primary border border-brand/70 flex items-center justify-center mb-4 text-brand text-3xl font-bold">
           {initials}
         </div>
         <h1 className="text-xl font-bold text-zinc-100 mb-1">{user.name || 'Set your name'}</h1>
@@ -79,7 +79,7 @@ export default function ProfilePage() {
         <div className="flex justify-between items-center mb-4">
           <h2 className="text-lg font-bold text-zinc-100">Personal Details</h2>
           {!isEditing ? (
-            <Button variant="ghost" size="sm" onClick={() => setIsEditing(true)} className="text-amber-500 hover:text-amber-400 hover:bg-amber-500/10">
+            <Button variant="ghost" size="sm" onClick={() => setIsEditing(true)} className="text-brand hover:text-brand hover:bg-brand/10">
               <Edit2 className="w-4 h-4 mr-2" />
               Edit
             </Button>
@@ -100,32 +100,32 @@ export default function ProfilePage() {
               exit={{ opacity: 0 }}
               className="space-y-3"
             >
-              <Card className="bg-zinc-900 border-zinc-800">
+              <Card className="bg-profile-card border-brand">
                 <CardContent className="p-4 flex items-center">
-                  <User className="w-5 h-5 text-zinc-500 mr-4" />
+                  <User className="w-5 h-5 text-white/65 mr-4" />
                   <div>
-                    <div className="text-xs text-zinc-500 mb-1">Name</div>
-                    <div className="text-sm text-zinc-200 font-medium">{user.name || <span className="text-zinc-600 italic">Not set</span>}</div>
+                    <div className="text-xs text-white/75 mb-1">Name</div>
+                    <div className="text-sm text-white font-medium">{user.name || <span className="text-white/60 italic">Not set</span>}</div>
                   </div>
                 </CardContent>
               </Card>
 
-              <Card className="bg-zinc-900 border-zinc-800">
+              <Card className="bg-profile-card border-brand">
                 <CardContent className="p-4 flex items-center">
-                  <Mail className="w-5 h-5 text-zinc-500 mr-4" />
+                  <Mail className="w-5 h-5 text-white/65 mr-4" />
                   <div>
-                    <div className="text-xs text-zinc-500 mb-1">Email</div>
-                    <div className="text-sm text-zinc-200 font-medium">{user.email}</div>
+                    <div className="text-xs text-white/75 mb-1">Email</div>
+                    <div className="text-sm text-white font-medium">{user.email}</div>
                   </div>
                 </CardContent>
               </Card>
 
-              <Card className="bg-zinc-900 border-zinc-800">
+              <Card className="bg-profile-card border-brand">
                 <CardContent className="p-4 flex items-center">
-                  <Phone className="w-5 h-5 text-zinc-500 mr-4" />
+                  <Phone className="w-5 h-5 text-white/65 mr-4" />
                   <div>
-                    <div className="text-xs text-zinc-500 mb-1">Phone</div>
-                    <div className="text-sm text-zinc-200 font-medium">{user.phone || <span className="text-zinc-600 italic">Not set</span>}</div>
+                    <div className="text-xs text-white/75 mb-1">Phone</div>
+                    <div className="text-sm text-white font-medium">{user.phone || <span className="text-white/60 italic">Not set</span>}</div>
                   </div>
                 </CardContent>
               </Card>
@@ -136,7 +136,7 @@ export default function ProfilePage() {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              className="space-y-4 bg-zinc-900 border border-zinc-800 rounded-xl p-5"
+              className="space-y-4 bg-profile-card border border-brand rounded-xl p-5"
             >
               <div className="space-y-2">
                 <Label htmlFor="name" className="text-zinc-300">Name</Label>
@@ -145,7 +145,7 @@ export default function ProfilePage() {
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Your full name"
-                  className="bg-zinc-950 border-zinc-800 text-zinc-100"
+                  className="bg-primary border-brand/40 text-zinc-100"
                 />
               </div>
               <div className="space-y-2">
@@ -154,7 +154,7 @@ export default function ProfilePage() {
                   id="email"
                   value={user.email}
                   disabled
-                  className="bg-zinc-950 border-zinc-800 text-zinc-500 opacity-70"
+                  className="bg-primary border-brand/40 text-zinc-300 opacity-70"
                 />
               </div>
               <div className="space-y-2">
@@ -164,13 +164,13 @@ export default function ProfilePage() {
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   placeholder="+1 (555) 000-0000"
-                  className="bg-zinc-950 border-zinc-800 text-zinc-100"
+                  className="bg-primary border-brand/40 text-zinc-100"
                 />
               </div>
               <Button 
                 onClick={handleSave} 
                 disabled={saving}
-                className="w-full bg-amber-500 hover:bg-amber-600 text-zinc-950 font-medium mt-4"
+                className="w-full bg-brand hover:bg-brand-hover text-brand-foreground font-medium mt-4"
               >
                 {saving ? 'Saving...' : (
                   <>
@@ -191,7 +191,7 @@ export default function ProfilePage() {
       >
         <Button 
           variant="destructive" 
-          className="w-full bg-red-500/10 text-red-500 hover:bg-red-500/20 border border-red-500/20 font-bold"
+          className="w-full bg-[#4b1b11] text-red-500 hover:bg-[#5b2014] border border-transparent font-bold"
           onClick={handleLogout}
         >
           <LogOut className="w-4 h-4 mr-2" />

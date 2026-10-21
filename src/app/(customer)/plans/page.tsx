@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { Check, Sparkles, ChevronDown } from "lucide-react";
+import { Sparkles, ChevronDown, Crown } from "lucide-react";
 
 import { fetchApi } from "@/lib/api";
 import { formatKobo } from "@/lib/helpers";
@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { PlanType, Plan } from "@/types";
 import { cn } from "@/lib/utils";
 import { useCart } from "@/context/CartContext";
+import { getPlanPerkIcon } from "@/lib/plan-icons";
 
 const PLAN_TYPES: { id: PlanType; label: string }[] = [
   { id: "basic", label: "Basic" },
@@ -75,11 +76,11 @@ export default function PlansPage() {
   const filteredPlans = plans.filter((plan) => plan.type === selectedType);
 
   return (
-    <div className="max-w-lg mx-auto px-4 py-6 pb-24">
+    <div className="max-w-6xl mx-auto px-4 py-6 pb-24">
       {/* Hero Section */}
       <section className="mb-8 text-center">
         <h1 className="text-3xl font-bold mb-2 flex items-center justify-center gap-2 text-zinc-100">
-          Power Your Hustle <Sparkles className="w-6 h-6 text-amber-500" />
+          Power Your Hustle <Sparkles className="w-6 h-6 text-brand" />
         </h1>
         <p className="text-zinc-400 text-sm">
           Select the best workspace pass for your productivity.
@@ -98,7 +99,9 @@ export default function PlansPage() {
             className={cn(
               "flex-1 py-2.5 text-sm rounded-md transition-colors",
               selectedType === type.id
-                ? "bg-amber-500 text-zinc-950 font-semibold shadow-sm"
+                ? type.id === "vip"
+                  ? "bg-vip/15 text-vip font-semibold shadow-sm shadow-vip/20"
+                  : "bg-brand text-brand-foreground font-semibold shadow-sm"
                 : "text-zinc-400 hover:text-zinc-200"
             )}
           >
@@ -108,7 +111,7 @@ export default function PlansPage() {
       </div>
 
       {/* Plan Cards */}
-      <div className="grid gap-3">
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 lg:gap-6">
         {loading && (
           <div className="text-center py-10 text-zinc-500 text-sm animate-pulse">
             Loading plans...
@@ -123,30 +126,43 @@ export default function PlansPage() {
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: index * 0.1 }}
-              className="bg-zinc-900 border border-zinc-800 rounded-xl overflow-hidden"
+              className={cn(
+                "min-w-0 rounded-xl overflow-hidden",
+                selectedType === "vip"
+                  ? "bg-vip/5 border-2 border-vip shadow-lg shadow-vip/10"
+                  : "bg-zinc-900 border border-zinc-800"
+              )}
             >
               {/* Pill Header (always visible) */}
               <div 
-                className="p-4 cursor-pointer flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
+                className="p-4 cursor-pointer flex flex-col gap-3"
                 onClick={() => setExpandedPlanId(isExpanded ? null : plan.id)}
               >
                 <div className="flex-1">
                   <div className="flex items-center justify-between mb-1">
-                    <h3 className="font-bold text-zinc-100">{plan.name}</h3>
-                    <ChevronDown className={`w-5 h-5 text-zinc-500 transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
+                      <h3 className="min-w-0 break-words font-bold text-zinc-100">{plan.name}</h3>
+                      {selectedType === "vip" && (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-vip/50 bg-vip/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-vip">
+                          <Crown className="h-3 w-3" />
+                          Premium
+                        </span>
+                      )}
+                    </div>
+                    <ChevronDown className={`h-5 w-5 shrink-0 text-zinc-500 transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
                   </div>
                   <p className="text-xs text-zinc-400 line-clamp-1">{plan.description}</p>
                 </div>
                 
-                <div className="flex items-center justify-between sm:justify-end gap-4 mt-2 sm:mt-0">
-                  <div className="text-left sm:text-right">
-                    <div className="font-bold text-amber-500">{plan.priceKobo === 0 ? 'Custom' : formatKobo(plan.priceKobo)}</div>
+                <div className="flex items-center justify-between gap-4">
+                  <div className="min-w-0 text-left">
+                    <div className={cn("break-words font-bold", selectedType === "vip" ? "text-vip" : "text-brand")}>{plan.priceKobo === 0 ? 'Custom' : formatKobo(plan.priceKobo)}</div>
                     <div className="text-xs text-zinc-500">{plan.durationLabel}</div>
                   </div>
                   
                   <Button 
                     size="sm"
-                    className="bg-amber-500 hover:bg-amber-600 text-zinc-950 font-bold shrink-0"
+                    className="bg-brand hover:bg-brand-hover text-brand-foreground font-bold shrink-0"
                     onClick={(e) => {
                       e.stopPropagation();
                       addItem({ id: plan.id, name: plan.name, priceKobo: plan.priceKobo, type: 'plan' });
@@ -174,7 +190,10 @@ export default function PlansPage() {
                       <ul className="space-y-2">
                         {plan.perks.map((feature: any, i: number) => (
                           <li key={i} className="flex items-start text-sm text-zinc-300">
-                            <Check className="w-4 h-4 text-amber-500 mr-2.5 shrink-0 mt-0.5" />
+                            {(() => {
+                              const PerkIcon = getPlanPerkIcon(feature);
+                              return <PerkIcon className={cn("w-4 h-4 mr-2.5 shrink-0 mt-0.5", selectedType === "vip" ? "text-vip" : "text-brand")} />;
+                            })()}
                             <span>{typeof feature === 'string' ? feature : feature.label}</span>
                           </li>
                         ))}

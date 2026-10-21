@@ -1,7 +1,7 @@
 "use client";
 
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
-import { fetchApi } from "@/lib/api";
+import { ApiError, fetchApi } from "@/lib/api";
 
 export interface UserProfile {
 	id: string;
@@ -19,7 +19,7 @@ interface AuthContextType {
 	user: UserProfile | null;
 	isAuthenticated: boolean;
 	isInitializing: boolean;
-	loginWithGoogle: () => Promise<void>;
+	loginWithGoogle: (returnPath?: string) => Promise<void>;
 	logout: () => Promise<void>;
 	refreshUser: () => Promise<void>;
 	updateProfile: (updates: Partial<UserProfile>) => Promise<void>;
@@ -37,7 +37,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 			const profile = await fetchApi<UserProfile>("/me");
 			setUser(profile);
 		} catch (error: unknown) {
-			if ((error as any)?.status !== 401) {
+			if (!(error instanceof ApiError) || error.status !== 401) {
 				console.error("Failed to fetch user profile", error);
 			}
 			setUser(null);
@@ -51,9 +51,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 		refreshUser();
 	}, [refreshUser]);
 
-	const loginWithGoogle = async () => {
+	const loginWithGoogle = async (returnPath = "/dashboard") => {
 		try {
-			const returnUrl = typeof window !== 'undefined' ? `${window.location.origin}/dashboard` : '/dashboard';
+			const returnUrl = typeof window !== 'undefined' ? `${window.location.origin}${returnPath}` : returnPath;
 			const res = await fetchApi<{ url: string }>(`/auth/oauth/google/url?intent=LOGIN&returnPath=${encodeURIComponent(returnUrl)}`);
 			if (res && res.url) {
 				window.location.href = res.url;

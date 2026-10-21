@@ -74,14 +74,14 @@ export default function ActivityPage() {
           onClick={() => setActiveTab('visits')}
           className={cn(
             'pb-3 text-sm font-medium transition-colors relative',
-            activeTab === 'visits' ? 'text-amber-500' : 'text-zinc-400 hover:text-zinc-300'
+            activeTab === 'visits' ? 'text-brand' : 'text-zinc-400 hover:text-zinc-300'
           )}
         >
           Sessions
           {activeTab === 'visits' && (
             <motion.div
               layoutId="activeTabActivity"
-              className="absolute bottom-0 left-0 right-0 h-0.5 bg-amber-500"
+              className="absolute bottom-0 left-0 right-0 h-0.5 bg-brand"
             />
           )}
         </button>
@@ -89,14 +89,14 @@ export default function ActivityPage() {
           onClick={() => setActiveTab('purchases')}
           className={cn(
             'pb-3 text-sm font-medium transition-colors relative',
-            activeTab === 'purchases' ? 'text-amber-500' : 'text-zinc-400 hover:text-zinc-300'
+            activeTab === 'purchases' ? 'text-brand' : 'text-zinc-400 hover:text-zinc-300'
           )}
         >
           Purchases
           {activeTab === 'purchases' && (
             <motion.div
               layoutId="activeTabActivity"
-              className="absolute bottom-0 left-0 right-0 h-0.5 bg-amber-500"
+              className="absolute bottom-0 left-0 right-0 h-0.5 bg-brand"
             />
           )}
         </button>
@@ -154,7 +154,7 @@ export default function ActivityPage() {
                               </div>
                               <div className="w-full bg-zinc-800 rounded-full h-1.5 mt-1.5 overflow-hidden">
                                 <div
-                                  className="bg-amber-500 h-1.5 rounded-full"
+                                  className="bg-brand h-1.5 rounded-full"
                                   style={{ width: `${Math.min(100, ((session.daysUsed || 0) / session.plan.durationValue) * 100)}%` }}
                                 />
                               </div>
@@ -201,7 +201,7 @@ export default function ActivityPage() {
                           </div>
                         </div>
                         <div className="text-right">
-                          <div className="font-bold text-amber-500">{formatKobo(purchase.expectedAmountKobo)}</div>
+                          <div className="font-bold text-brand">{formatKobo(purchase.expectedAmountKobo)}</div>
                           <div className="text-xs text-zinc-500 mt-1">
                             {purchase.createdAt ? format(new Date(purchase.createdAt), 'MMM d, yyyy') : '—'}
                           </div>
@@ -213,7 +213,7 @@ export default function ActivityPage() {
                           {statusLabel(purchase.status)}
                         </Badge>
                         {purchase.voucher?.code && (
-                          <div className="flex items-center gap-1.5 text-xs text-amber-500 font-mono">
+                          <div className="flex items-center gap-1.5 text-xs text-brand font-mono">
                             <QrCode className="w-3.5 h-3.5" />
                             {purchase.voucher.code}
                           </div>
