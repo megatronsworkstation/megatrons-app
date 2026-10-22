@@ -15,15 +15,18 @@ export function proxy(request: NextRequest) {
   if (!sessionToken && !isPublicRoute) {
     const redirectUrl = request.nextUrl.clone();
     redirectUrl.pathname = AUTH_CONFIG.SIGN_IN_ROUTE;
-    redirectUrl.searchParams.set('redirectTo', pathname);
+    if (pathname !== '/') {
+      redirectUrl.searchParams.set('redirectTo', pathname);
+    }
     return NextResponse.redirect(redirectUrl);
   }
 
-  // Authenticated user navigating to sign-in -> Redirect to dashboard
-  if (sessionToken && pathname === AUTH_CONFIG.SIGN_IN_ROUTE) {
-    const redirectUrl = request.nextUrl.clone();
-    redirectUrl.pathname = '/dashboard';
-    return NextResponse.redirect(redirectUrl);
+  // Prevent redirect loops if an error param is present on /sign-in
+  if (sessionToken && pathname === AUTH_CONFIG.SIGN_IN_ROUTE && request.nextUrl.searchParams.has('error')) {
+    const response = NextResponse.next();
+    response.cookies.delete(AUTH_CONFIG.AUTH_COOKIE_NAME);
+    response.cookies.delete('__Host-mg_session');
+    return response;
   }
 
   return NextResponse.next();

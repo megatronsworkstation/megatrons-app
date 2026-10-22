@@ -37,7 +37,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 			const profile = await fetchApi<UserProfile>("/me");
 			setUser(profile);
 		} catch (error: unknown) {
-			if ((error as any)?.status !== 401) {
+			if ((error as any)?.status === 401) {
+				// Expired or revoked session: clear cookie so proxy doesn't treat as logged in
+				fetch("/auth/logout", { method: "POST" }).catch(() => {});
+				document.cookie = 'mg_session=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT;';
+				document.cookie = '__Host-mg_session=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT;';
+			} else {
 				console.error("Failed to fetch user profile", error);
 			}
 			setUser(null);
@@ -65,11 +70,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
 	const logout = async () => {
 		try {
-			await fetchApi("/auth/logout", { method: "POST" });
+			await fetchApi("/auth/logout", { method: "POST" }).catch(() => {});
+			await fetch("/auth/logout", { method: "POST" }).catch(() => {});
 		} catch (e) {
 			console.error("Logout error", e);
 		}
+		document.cookie = 'mg_session=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT;';
+		document.cookie = '__Host-mg_session=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT;';
 		setUser(null);
+		window.location.href = '/sign-in';
 	};
 
 	const updateProfile = async (updates: Partial<UserProfile>) => {
@@ -85,7 +94,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 		}
 	};
 
-	if (isInitializing) return null;
+	if (isInitializing) {
+		return (
+			<div className="flex min-h-screen items-center justify-center bg-zinc-950">
+				<div className="flex flex-col items-center gap-3">
+					<div className="h-8 w-8 animate-spin rounded-full border-2 border-amber-500 border-t-transparent" />
+					<p className="text-xs text-zinc-500 font-medium">Loading Megatron...</p>
+				</div>
+			</div>
+		);
+	}
 
 	return (
 		<AuthContext.Provider

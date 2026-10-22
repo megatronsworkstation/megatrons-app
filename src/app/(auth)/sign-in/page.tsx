@@ -1,29 +1,60 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, Suspense } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { motion } from 'motion/react';
-import { Zap } from 'lucide-react';
+import { Zap, AlertCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/context/AuthContext';
 
-export default function SignInPage() {
+function SignInContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { loginWithGoogle, isAuthenticated } = useAuth();
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     if (isAuthenticated) {
-      router.push('/dashboard');
+      const redirectTo = searchParams.get('redirectTo');
+      const safePath =
+        redirectTo && redirectTo.startsWith('/') && !redirectTo.startsWith('//')
+          ? redirectTo
+          : '/dashboard';
+      router.replace(safePath);
     }
-  }, [isAuthenticated, router]);
+  }, [isAuthenticated, router, searchParams]);
+
+  useEffect(() => {
+    const errCode = searchParams.get('error');
+    if (errCode) {
+      switch (errCode) {
+        case 'missing_token':
+          setError('Authentication token missing. Please try signing in again.');
+          break;
+        case 'invalid_state':
+          setError('Sign-in session expired. Please try again.');
+          break;
+        case 'token_exchange_failed':
+          setError('Failed to authenticate with Google. Please try again.');
+          break;
+        default:
+          setError('Sign-in failed. Please try again.');
+      }
+    }
+  }, [searchParams]);
 
   const handleGoogleSignIn = async () => {
+    setError('');
     setLoading(true);
-    await loginWithGoogle();
-    // No finally block needed; either redirects to Google or fails.
-    setLoading(false); 
+    try {
+      await loginWithGoogle();
+    } catch {
+      setError('Failed to initiate sign-in. Please try again.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -44,6 +75,13 @@ export default function SignInPage() {
           </p>
         </div>
       </div>
+
+      {error && (
+        <div className="flex items-start gap-2.5 text-sm text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-3.5 py-3">
+          <AlertCircle size={18} className="shrink-0 mt-0.5" />
+          <span>{error}</span>
+        </div>
+      )}
 
       <div className="space-y-4">
         <Button 
@@ -80,5 +118,13 @@ export default function SignInPage() {
       </div>
 
     </motion.div>
+  );
+}
+
+export default function SignInPage() {
+  return (
+    <Suspense fallback={<div className="text-zinc-500 text-sm text-center">Loading...</div>}>
+      <SignInContent />
+    </Suspense>
   );
 }

@@ -53,7 +53,7 @@ export function CartDrawer() {
   const [paymentInstructions, setPaymentInstructions] = useState<any>(null);
 
   // Step 1: Open checkout payment screen locally WITHOUT saving to backend yet
-  const handleProceedToCheckout = () => {
+  const handleProceedToCheckout = async () => {
     setError(null);
     const planItems = items.filter((i) => i.type === 'plan');
     if (!planItems.length) {
@@ -63,10 +63,29 @@ export function CartDrawer() {
 
     const ref = `MGT-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
     setCheckoutReference(ref);
+
+    let bankName = process.env.NEXT_PUBLIC_BANK_NAME || 'Bank Transfer';
+    let accountName = process.env.NEXT_PUBLIC_BANK_ACCOUNT_NAME || 'Megatron Workstation';
+    let accountNumber = process.env.NEXT_PUBLIC_BANK_ACCOUNT_NUMBER || '';
+
+    try {
+      const res = await fetch('/api/v1/info');
+      if (res.ok) {
+        const info = await res.json();
+        if (info.paymentDestination) {
+          bankName = info.paymentDestination.bankName || bankName;
+          accountName = info.paymentDestination.accountName || accountName;
+          accountNumber = info.paymentDestination.accountNumber || accountNumber;
+        }
+      }
+    } catch {
+      // fallback to env defaults
+    }
+
     setPaymentInstructions({
-      bankName: process.env.NEXT_PUBLIC_BANK_NAME || 'Bank Transfer',
-      accountName: process.env.NEXT_PUBLIC_BANK_ACCOUNT_NAME || 'Megatron Workstation',
-      accountNumber: process.env.NEXT_PUBLIC_BANK_ACCOUNT_NUMBER || '',
+      bankName,
+      accountName,
+      accountNumber,
       paymentReference: ref,
       amountKobo: cartTotal,
       currency: 'NGN',
