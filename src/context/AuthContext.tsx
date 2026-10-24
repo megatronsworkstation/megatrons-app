@@ -1,7 +1,7 @@
 "use client";
 
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
-import { fetchApi } from "@/lib/api";
+import { ApiError, fetchApi } from "@/lib/api";
 
 export interface UserProfile {
 	id: string;
@@ -37,7 +37,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 			const profile = await fetchApi<UserProfile>("/me");
 			setUser(profile);
 		} catch (error: unknown) {
-			if ((error as any)?.status === 401) {
+			if (error instanceof ApiError && error.status === 401) {
 				// Expired or revoked session: clear cookie so proxy doesn't treat as logged in
 				fetch("/auth/logout", { method: "POST" }).catch(() => {});
 				document.cookie = 'mg_session=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT;';
@@ -60,11 +60,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 		try {
 			const returnUrl = typeof window !== 'undefined' ? `${window.location.origin}/dashboard` : '/dashboard';
 			const res = await fetchApi<{ url: string }>(`/auth/oauth/google/url?intent=LOGIN&returnPath=${encodeURIComponent(returnUrl)}`);
-			if (res && res.url) {
-				window.location.href = res.url;
-			}
+			if (!res?.url) throw new Error("Sign-in URL missing");
+			window.location.href = res.url;
 		} catch (error) {
 			console.error("Failed to start Google sign-in", error);
+			// Let the sign-in page show its error instead of silently doing nothing.
+			throw error;
 		}
 	};
 
@@ -96,10 +97,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
 	if (isInitializing) {
 		return (
-			<div className="flex min-h-screen items-center justify-center bg-zinc-950">
+			<div className="flex min-h-screen items-center justify-center bg-bg">
 				<div className="flex flex-col items-center gap-3">
-					<div className="h-8 w-8 animate-spin rounded-full border-2 border-amber-500 border-t-transparent" />
-					<p className="text-xs text-zinc-500 font-medium">Loading Megatron...</p>
+					<div className="h-8 w-8 animate-spin rounded-full border-2 border-accent-fg border-t-transparent" />
+					<p className="text-xs text-fg-3 font-medium">Loading Megatron...</p>
 				</div>
 			</div>
 		);

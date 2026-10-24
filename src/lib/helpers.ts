@@ -41,3 +41,23 @@ export function getGreeting(): string {
   if (hour < 17) return 'Good afternoon';
   return 'Good evening';
 }
+
+/**
+ * Perk labels from the API: a comma-separated string on plans, or `{ label }` objects on plan snapshots.
+ */
+export function perkLabels(perks: unknown): string[] {
+  if (Array.isArray(perks)) {
+    return perks
+      .map((p) => (typeof p === 'string' ? p : (p as { label?: string })?.label ?? ''))
+      .filter(Boolean);
+  }
+  return String(perks ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+/** The message of an error thrown by fetchApi or the browser, or a fallback. */
+export function errorMessage(error: unknown, fallback: string): string {
+  return error instanceof Error && error.message ? error.message : fallback;
+}

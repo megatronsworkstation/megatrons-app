@@ -4,16 +4,31 @@ import { useEffect, useState, Suspense } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { motion } from 'motion/react';
-import { Zap, AlertCircle } from 'lucide-react';
+import { AlertCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/context/AuthContext';
+import { Logo } from '@/components/brand/logo';
+
+function signInErrorMessage(errCode: string | null): string {
+  if (!errCode) return '';
+  switch (errCode) {
+    case 'missing_token':
+      return 'Authentication token missing. Please try signing in again.';
+    case 'invalid_state':
+      return 'Sign-in session expired. Please try again.';
+    case 'token_exchange_failed':
+      return 'Failed to authenticate with Google. Please try again.';
+    default:
+      return 'Sign-in failed. Please try again.';
+  }
+}
 
 function SignInContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { loginWithGoogle, isAuthenticated } = useAuth();
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(() => signInErrorMessage(searchParams.get('error')));
 
   useEffect(() => {
     if (isAuthenticated) {
@@ -25,25 +40,6 @@ function SignInContent() {
       router.replace(safePath);
     }
   }, [isAuthenticated, router, searchParams]);
-
-  useEffect(() => {
-    const errCode = searchParams.get('error');
-    if (errCode) {
-      switch (errCode) {
-        case 'missing_token':
-          setError('Authentication token missing. Please try signing in again.');
-          break;
-        case 'invalid_state':
-          setError('Sign-in session expired. Please try again.');
-          break;
-        case 'token_exchange_failed':
-          setError('Failed to authenticate with Google. Please try again.');
-          break;
-        default:
-          setError('Sign-in failed. Please try again.');
-      }
-    }
-  }, [searchParams]);
 
   const handleGoogleSignIn = async () => {
     setError('');
@@ -65,19 +61,19 @@ function SignInContent() {
       className="space-y-6"
     >
       <div className="flex flex-col items-center space-y-4 text-center">
-        <div className="flex h-12 w-12 items-center justify-center rounded-full bg-amber-500/10">
-          <Zap className="h-6 w-6 text-amber-500" />
+        <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-accent text-on-accent">
+          <Logo className="h-8 w-[30px]" />
         </div>
         <div className="space-y-2">
-          <h1 className="text-2xl font-bold tracking-tight text-zinc-50">Welcome to Megatron</h1>
-          <p className="text-sm text-zinc-400">
+          <h1 className="font-display text-[28px] font-semibold tracking-tight text-fg">Welcome to Megatron</h1>
+          <p className="text-sm text-fg-2">
             Sign in or register in seconds.
           </p>
         </div>
       </div>
 
       {error && (
-        <div className="flex items-start gap-2.5 text-sm text-red-400 bg-red-500/10 border border-red-500/20 rounded-lg px-3.5 py-3">
+        <div className="flex items-start gap-2.5 text-sm text-danger bg-danger-soft rounded-xl px-3.5 py-3">
           <AlertCircle size={18} className="shrink-0 mt-0.5" />
           <span>{error}</span>
         </div>
@@ -86,10 +82,11 @@ function SignInContent() {
       <div className="space-y-4">
         <Button 
           onClick={handleGoogleSignIn}
-          className="w-full bg-amber-500 hover:bg-amber-600 text-zinc-950 font-medium h-12"
+          size="lg"
+          className="w-full"
           disabled={loading}
         >
-          <svg className="w-5 h-5 mr-2" viewBox="0 0 24 24">
+          <svg className="!size-5" viewBox="0 0 24 24" aria-hidden>
             <path
               d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
               fill="#4285F4"
@@ -112,8 +109,8 @@ function SignInContent() {
       </div>
 
       <div className="text-center mt-6">
-        <p className="text-sm text-zinc-500">
-          Just browsing? <Link href="/catalog" className="text-amber-500 hover:underline">View Catalog</Link>
+        <p className="text-sm text-fg-3">
+          Just browsing? <Link href="/catalog" className="font-medium text-accent-fg hover:underline">View Catalog</Link>
         </p>
       </div>
 
@@ -123,7 +120,7 @@ function SignInContent() {
 
 export default function SignInPage() {
   return (
-    <Suspense fallback={<div className="text-zinc-500 text-sm text-center">Loading...</div>}>
+    <Suspense fallback={<div className="text-fg-3 text-sm text-center">Loading...</div>}>
       <SignInContent />
     </Suspense>
   );

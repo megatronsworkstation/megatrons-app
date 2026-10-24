@@ -1,11 +1,12 @@
 'use client';
 
-import React, { createContext, useContext, useEffect, useRef, useState, useCallback } from 'react';
+import React, { createContext, useContext, useEffect, useEffectEvent, useRef, useState, useCallback } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { RealtimeToastContainer, type ToastMessage } from '@/components/ui/realtime-toast';
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
+import type { RealtimeEvent } from '@/types/api';
 
-type EventCallback = (event: any) => void;
+type EventCallback = (event: RealtimeEvent) => void;
 
 interface RealtimeContextType {
   isConnected: boolean;
@@ -52,12 +53,9 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (!user || !isSupabaseConfigured) {
-      setIsConnected(false);
-      return;
-    }
+    if (!user || !isSupabaseConfigured) return;
 
-    const handleIncomingEvent = (type: string, data: any) => {
+    const handleIncomingEvent = (type: string, data: RealtimeEvent) => {
       // 1. Automated notifications
       if (type === 'PURCHASE_VERIFIED') {
         showToast({
@@ -139,7 +137,7 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
   }, [user, showToast]);
 
   return (
-    <RealtimeContext.Provider value={{ isConnected, showToast, subscribe }}>
+    <RealtimeContext.Provider value={{ isConnected: isConnected && !!user && isSupabaseConfigured, showToast, subscribe }}>
       {children}
       <RealtimeToastContainer toasts={toasts} onDismiss={dismissToast} />
     </RealtimeContext.Provider>
@@ -160,12 +158,11 @@ export function useRealtime() {
  */
 export function useCustomerEventListener(eventType: string, callback: EventCallback) {
   const { subscribe } = useRealtime();
-  const callbackRef = useRef(callback);
-  callbackRef.current = callback;
+  const onEvent = useEffectEvent(callback);
 
   useEffect(() => {
     const unsub = subscribe(eventType, (data) => {
-      callbackRef.current(data);
+      onEvent(data);
     });
     return unsub;
   }, [eventType, subscribe]);

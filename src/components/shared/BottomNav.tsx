@@ -22,9 +22,12 @@ export function BottomNav() {
   if (!isAuthenticated) return null;
 
   return (
-    <nav className="fixed bottom-0 left-0 right-0 z-50 border-t border-zinc-800/80 bg-zinc-950/90 backdrop-blur-xl safe-area-bottom">
-      <div className="mx-auto max-w-lg">
-        <div className="flex items-center justify-around px-2 py-2">
+    <nav
+      className="pointer-events-none fixed inset-x-0 bottom-0 z-50 px-4 pt-6 pb-[max(14px,env(safe-area-inset-bottom))]"
+      style={{ background: 'linear-gradient(to top, var(--bg) 55%, transparent)' }}
+    >
+      <div className="pointer-events-auto mx-auto max-w-lg">
+        <div className="flex h-16 items-center rounded-full border border-line-strong bg-surface-2/95 p-1.5 shadow-xl backdrop-blur-xl">
           {NAV_ITEMS.map((item) => {
             const isActive =
               pathname === item.href || pathname?.startsWith(item.href + '/');
@@ -34,20 +37,21 @@ export function BottomNav() {
               <Link
                 key={item.href}
                 href={item.href}
+                aria-current={isActive ? 'page' : undefined}
                 className={cn(
-                  'relative flex flex-col items-center gap-0.5 px-3 py-1.5 rounded-xl transition-colors min-w-[60px]',
-                  isActive ? 'text-amber-500' : 'text-zinc-500 hover:text-zinc-300'
+                  'relative flex h-[52px] flex-1 flex-col items-center justify-center gap-[3px] rounded-full transition-colors',
+                  isActive ? 'text-accent-fg' : 'text-fg-3 hover:text-fg'
                 )}
               >
                 {isActive && (
                   <motion.div
                     layoutId="activeTab"
-                    className="absolute inset-0 bg-amber-500/10 rounded-xl"
+                    className="absolute inset-0 bg-accent-soft rounded-full"
                     transition={{ type: 'spring', stiffness: 350, damping: 30 }}
                   />
                 )}
-                <Icon className="h-5 w-5 relative z-10" />
-                <span className="text-[10px] font-medium relative z-10">
+                <Icon className="h-[22px] w-[22px] relative z-10" />
+                <span className={cn('text-[10px] relative z-10', isActive ? 'font-semibold' : 'font-medium')}>
                   {item.label}
                 </span>
               </Link>

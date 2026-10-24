@@ -70,17 +70,16 @@ export const ActivePassCard = ({
     <div className="mb-6">
       {/* Label outside the card */}
       <div className="flex items-center justify-between mb-2 px-1">
-        <span className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+        <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-fg-3">
           Active Pass
         </span>
-        <Badge className="bg-emerald-500/10 text-emerald-400 border-emerald-500/20 text-[10px] font-medium py-0 px-2">
+        <Badge variant="success">
           Active
         </Badge>
       </div>
 
       {/* Main Card */}
-      <Card className="bg-zinc-900 border-zinc-800 overflow-hidden relative shadow-lg transition-all hover:border-zinc-700/80">
-        <div className="absolute top-0 right-0 w-32 h-32 bg-amber-500/10 rounded-full blur-3xl -mr-10 -mt-10 pointer-events-none" />
+      <Card className="overflow-hidden relative transition-colors hover:border-line-strong">
 
         {/* Card Header & Main Line */}
         <div
@@ -93,17 +92,17 @@ export const ActivePassCard = ({
           {/* Left: Title, days remaining, subtle note */}
           <div className="flex-1 min-w-0 pr-2">
             {/* Title first */}
-            <h3 className="text-lg sm:text-xl font-bold text-zinc-100 truncate">
+            <h3 className="font-display text-lg sm:text-xl font-semibold text-fg truncate">
               {planTitle}
             </h3>
 
             {/* Below it: duration/remaining */}
-            <p className="text-sm font-semibold text-amber-400 mt-0.5">
+            <p className="text-sm font-semibold text-accent-fg mt-0.5">
               {subtitle}
             </p>
 
             {/* Below it again: subtle note */}
-            <p className="text-[11px] text-zinc-500 mt-1">
+            <p className="text-[11px] text-fg-3 mt-1">
               {note}
             </p>
           </div>
@@ -117,7 +116,7 @@ export const ActivePassCard = ({
                   cx="32"
                   cy="32"
                   r={radius}
-                  className="text-zinc-800"
+                  className="text-surface-3"
                   strokeWidth="4"
                   stroke="currentColor"
                   fill="transparent"
@@ -126,7 +125,7 @@ export const ActivePassCard = ({
                   cx="32"
                   cy="32"
                   r={radius}
-                  className="text-amber-500 transition-all duration-700"
+                  className="text-accent-fg transition-all duration-700"
                   strokeWidth="4"
                   strokeDasharray={circumference}
                   strokeDashoffset={strokeDashoffset}
@@ -136,7 +135,7 @@ export const ActivePassCard = ({
                 />
               </svg>
               <div className="absolute inset-0 flex items-center justify-center">
-                <span className="font-mono text-xs sm:text-sm font-black text-zinc-100">
+                <span className="font-mono text-xs sm:text-sm font-semibold text-fg">
                   {ringText}
                 </span>
               </div>
@@ -146,11 +145,11 @@ export const ActivePassCard = ({
             {isMultiDay && (
               <div
                 className={cn(
-                  'text-zinc-500 transition-transform duration-300',
+                  'text-fg-3 transition-transform duration-300',
                   isExpanded && 'rotate-180'
                 )}
               >
-                <ChevronDown className="w-4 h-4 text-zinc-400" />
+                <ChevronDown className="w-4 h-4 text-fg-2" />
               </div>
             )}
           </div>
@@ -158,7 +157,7 @@ export const ActivePassCard = ({
 
         {/* Expanded Accordion: Row of 7 neat pills or 6x5 grid of compact squares (only for multi-day plans) */}
         {isMultiDay && isExpanded && (
-          <div className="px-4 sm:px-5 pt-2 pb-3.5 border-t border-zinc-800/80 bg-zinc-950/40 animate-in fade-in-50 duration-200">
+          <div className="px-4 sm:px-5 pt-2 pb-3.5 border-t border-line bg-surface-2 animate-fade-in">
             {/* Mode 1: Row of 7 neat pills (smaller, number only) for weekly plans */}
             {isWeekly ? (
               <div className="grid grid-cols-7 gap-1.5 sm:gap-2 my-1">
@@ -171,8 +170,8 @@ export const ActivePassCard = ({
                       className={cn(
                         'h-7 sm:h-8 rounded-md border flex items-center justify-center font-mono text-xs font-bold transition-all',
                         isUsed
-                          ? 'bg-amber-500/20 border-amber-500/40 text-amber-300 shadow-sm'
-                          : 'bg-zinc-950/60 border-zinc-800/80 text-zinc-600'
+                          ? 'bg-accent border-transparent text-on-accent'
+                          : 'bg-surface border-line text-fg-3'
                       )}
                     >
                       {dayNum}
@@ -192,8 +191,8 @@ export const ActivePassCard = ({
                       className={cn(
                         'h-6 sm:h-7 rounded border flex items-center justify-center font-mono text-[11px] sm:text-xs transition-all',
                         isUsed
-                          ? 'bg-amber-500/20 border-amber-500/40 text-amber-300 font-bold shadow-sm'
-                          : 'bg-zinc-950/60 border-zinc-800/70 text-zinc-600 font-medium'
+                          ? 'bg-accent border-transparent text-on-accent font-bold'
+                          : 'bg-surface border-line text-fg-3 font-medium'
                       )}
                     >
                       {dayNum}

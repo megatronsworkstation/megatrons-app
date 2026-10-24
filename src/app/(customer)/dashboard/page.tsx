@@ -3,15 +3,17 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { getGreeting, formatKobo } from '@/lib/helpers';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import Link from 'next/link';
-import { Badge } from '@/components/ui/badge';
-import { Calendar, Clock, Zap, Megaphone, Receipt, Plus } from 'lucide-react';
+import { Badge, type BadgeProps } from '@/components/ui/badge';
+import { Clock, Zap, Megaphone, Receipt, Plus } from 'lucide-react';
 import { motion } from 'motion/react';
 import { format } from 'date-fns';
-import { cn } from '@/lib/utils';
 import { fetchApi } from '@/lib/api';
+import { whatsappLink } from '@/lib/contact';
 import { useCart } from '@/context/CartContext';
+import { useNow } from '@/lib/use-now';
+import type { ActiveSessionResponse, ApiPlan, ApiPurchase, BusinessInfo, Page, UsageSession } from '@/types/api';
 
 import { useCustomerEventListener } from '@/context/RealtimeContext';
 
@@ -21,12 +23,14 @@ import { ActivePassCard } from '@/components/dashboard/ActivePassCard';
 export default function DashboardPage() {
   const { user } = useAuth();
   const { addItem } = useCart();
-  const [activeSession, setActiveSession] = useState<any>(null);
-  const [todayCheckIn, setTodayCheckIn] = useState<any>(null);
-  const [plans, setPlans] = useState<any[]>([]);
-  const [purchases, setPurchases] = useState<any[]>([]);
-  const [allUserPurchases, setAllUserPurchases] = useState<any[]>([]);
-  const [businessInfo, setBusinessInfo] = useState<any>(null);
+  const [activeSession, setActiveSession] = useState<UsageSession | null>(null);
+  const [todayCheckIn, setTodayCheckIn] = useState<ActiveSessionResponse['todayCheckIn']>(null);
+  const [plans, setPlans] = useState<ApiPlan[]>([]);
+  const [purchases, setPurchases] = useState<ApiPurchase[]>([]);
+  const [allUserPurchases, setAllUserPurchases] = useState<ApiPurchase[]>([]);
+  const [businessInfo, setBusinessInfo] = useState<BusinessInfo | null>(null);
+  // Re-checks every 30s whether the session countdown has run out.
+  const now = useNow(30_000);
 
   const formatDateSafe = (dateStr: string | null | undefined, fmt: string) => {
     if (!dateStr) return '—';
@@ -77,9 +81,9 @@ export default function DashboardPage() {
   const reloadDashboardData = async () => {
     try {
       const [sessionResult, purchasesResult, infoResult] = await Promise.allSettled([
-        fetchApi<any>('/me/sessions/active'),
-        fetchApi<{ items: any[] }>('/me/purchases'),
-        fetchApi<any>('/info'),
+        fetchApi<ActiveSessionResponse>('/me/sessions/active'),
+        fetchApi<Page<ApiPurchase>>('/me/purchases'),
+        fetchApi<BusinessInfo>('/info'),
       ]);
       if (sessionResult.status === 'fulfilled') {
         setActiveSession(sessionResult.value.session);
@@ -89,7 +93,7 @@ export default function DashboardPage() {
         // Simply pull the last three purchases made, regardless of status
         const allPurchases = (purchasesResult.value.items || [])
           .slice()
-          .sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+          .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
         setPurchases(allPurchases.slice(0, 3));
         setAllUserPurchases(allPurchases);
       }
@@ -101,69 +105,42 @@ export default function DashboardPage() {
     }
   };
 
-  const getPurchaseBadge = (purchase: any) => {
+  const getPurchaseBadge = (purchase: ApiPurchase): { label: string; variant: BadgeProps['variant'] } => {
     if (purchase.status === 'VERIFIED') {
       if (purchase.usageSessionId) {
         if (purchase.sessionStatus === 'ACTIVE') {
-          return {
-            label: 'Checked In',
-            className: 'bg-emerald-500/10 text-emerald-400 hover:bg-emerald-500/20 border-emerald-500/20',
-          };
+          return { label: 'Checked In', variant: 'success' };
         }
-        return {
-          label: 'Completed',
-          className: 'bg-zinc-800 text-zinc-400 hover:bg-zinc-700 border-zinc-700',
-        };
+        return { label: 'Completed', variant: 'secondary' };
       }
-      return {
-        label: 'Ready for Check-in',
-        className: 'bg-amber-500/10 text-amber-400 hover:bg-amber-500/20 border-amber-500/20',
-      };
+      return { label: 'Ready for Check-in', variant: 'default' };
     }
     if (purchase.status === 'PENDING_VERIFICATION') {
-      return {
-        label: 'Pending Verification',
-        className: 'bg-amber-500/10 text-amber-500 hover:bg-amber-500/20 border-amber-500/20',
-      };
+      return { label: 'Pending Verification', variant: 'warning' };
     }
     if (purchase.status === 'AWAITING_RECEIPT') {
-      return {
-        label: 'Awaiting Receipt',
-        className: 'bg-zinc-800 text-zinc-400 hover:bg-zinc-700 border-zinc-700',
-      };
+      return { label: 'Awaiting Receipt', variant: 'secondary' };
     }
     if (purchase.status === 'COMPLETED' || purchase.status === 'USED') {
-      return {
-        label: 'Completed',
-        className: 'bg-zinc-800 text-zinc-400 hover:bg-zinc-700 border-zinc-700',
-      };
+      return { label: 'Completed', variant: 'secondary' };
     }
     if (purchase.status === 'CANCELLED') {
-      return {
-        label: 'Cancelled',
-        className: 'bg-zinc-800 text-zinc-500 border-zinc-700',
-      };
+      return { label: 'Cancelled', variant: 'secondary' };
     }
     if (purchase.status === 'REJECTED') {
-      return {
-        label: 'Rejected',
-        className: 'bg-red-500/10 text-red-500 hover:bg-red-500/20 border-red-500/20',
-      };
+      return { label: 'Rejected', variant: 'destructive' };
     }
-    return {
-      label: purchase.status || 'Unknown',
-      className: 'bg-zinc-800 text-zinc-400 border-zinc-700',
-    };
+    return { label: purchase.status || 'Unknown', variant: 'secondary' };
   };
 
   useEffect(() => {
     async function loadData() {
       try {
         const [sessionResult, plansResult, purchasesResult, infoResult] = await Promise.allSettled([
-          fetchApi<any>('/me/sessions/active'),
-          fetchApi<{ items: any[] }>('/plans'),
-          fetchApi<{ items: any[] }>('/me/purchases'),
-          fetchApi<any>('/info'),
+          fetchApi<ActiveSessionResponse>('/me/sessions/active'),
+          fetchApi<Page<ApiPlan>>('/plans'),
+          fetchApi<Page<ApiPurchase>>('/me/purchases'),
+          fetchApi<BusinessInfo>('/info'),
         ]);
 
         if (sessionResult.status === 'fulfilled') {
@@ -175,13 +152,13 @@ export default function DashboardPage() {
 
         if (plansResult.status === 'fulfilled') {
           const allPlans = plansResult.value.items || [];
-          const basic4h = allPlans.find((p: any) =>
+          const basic4h = allPlans.find((p) =>
             p.title?.toLowerCase().includes('basic') && p.title?.includes('4'),
           );
-          const vip4h = allPlans.find((p: any) =>
+          const vip4h = allPlans.find((p) =>
             p.title?.toLowerCase().includes('vip') && p.title?.includes('4'),
           );
-          const suggested = [basic4h, vip4h].filter(Boolean);
+          const suggested = [basic4h, vip4h].filter((p): p is ApiPlan => Boolean(p));
           setPlans(suggested.length > 0 ? suggested : allPlans.slice(0, 2));
         } else {
           console.error('Failed to load plans:', plansResult.reason);
@@ -191,7 +168,7 @@ export default function DashboardPage() {
           // Pull last three purchases made, regardless of status
           const allPurchases = (purchasesResult.value.items || [])
             .slice()
-            .sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+            .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
           setPurchases(allPurchases.slice(0, 3));
           setAllUserPurchases(allPurchases);
         } else {
@@ -246,10 +223,6 @@ export default function DashboardPage() {
   });
 
 
-  if (!user) return null;
-
-  const greeting = getGreeting();
-  
   // Active pass detection: either from an active usage session (hourly, daily, multi-day) or from a verified purchase
   const activePass = useMemo(() => {
     // 1. From an active usage session in usageSessions
@@ -290,7 +263,7 @@ export default function DashboardPage() {
 
     // 2. From verified purchases (e.g. purchased pass waiting for check-in)
     const verifiedPass = allUserPurchases.find(
-      (p: any) =>
+      (p) =>
         p.status === 'VERIFIED' &&
         (!p.usageSessionId || p.sessionStatus === 'ACTIVE'),
     );
@@ -329,7 +302,7 @@ export default function DashboardPage() {
   }, [activeSession, allUserPurchases]);
 
   // Determine if there is an active session running right now
-  const hasActiveSession = useMemo(() => {
+  const hasActiveSession = (() => {
     if (!activeSession) return false;
 
     const isHourly = activeSession.plan?.durationUnit === 'HOURS';
@@ -337,7 +310,7 @@ export default function DashboardPage() {
     if (isHourly) {
       if (activeSession.effectiveStatus !== 'ACTIVE') return false;
       const target = getCountdownTarget();
-      return Boolean(target && new Date(target).getTime() > Date.now());
+      return Boolean(target && new Date(target).getTime() > now);
     }
 
     // Daily / Multi-day attendance plans:
@@ -347,11 +320,15 @@ export default function DashboardPage() {
     if (activeSession.effectiveStatus === 'EXPIRED') return false;
 
     const target = getCountdownTarget();
-    return Boolean(target && new Date(target).getTime() > Date.now());
-  }, [activeSession, todayCheckIn, businessInfo]);
+    return Boolean(target && new Date(target).getTime() > now);
+  })();
+
+  if (!user) return null;
+
+  const greeting = getGreeting();
 
   return (
-    <div className="min-h-screen bg-zinc-950 pb-20">
+    <div className="min-h-screen pb-20">
       <div className="max-w-lg mx-auto px-4 py-6">
         {/* Greeting Banner */}
         <motion.div 
@@ -359,21 +336,21 @@ export default function DashboardPage() {
           animate={{ opacity: 1, y: 0 }}
           className="mb-6"
         >
-          <h1 className="text-2xl font-bold text-zinc-100">
-            {greeting}, <span className="text-amber-500">{user.name?.split(' ')[0] || 'Member'}</span>
+          <h1 className="font-display text-2xl font-semibold tracking-tight text-fg">
+            {greeting}, <span className="text-accent-fg">{user.name?.split(' ')[0] || 'Member'}</span>
           </h1>
-          <p className="text-zinc-400 text-sm mt-1">{user.email}</p>
+          <p className="text-fg-2 text-sm mt-1">{user.email}</p>
         </motion.div>
 
         {/* Active Session Countdown or No Active Session */}
-        {hasActiveSession ? (
+        {hasActiveSession && activeSession ? (
           <motion.div
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.1 }}
           >
             <SessionCountdown
-              targetTime={getCountdownTarget()}
+              targetTime={getCountdownTarget() ?? null}
               startTime={todayCheckIn?.checkedInAt || activeSession.checkedInAt || activeSession.startedAt || activeSession.createdAt}
               planTitle={activePass?.planTitle || activeSession.plan?.title || activeSession.plan?.name || 'Active Pass'}
               isDaily={activeSession.plan?.durationUnit !== 'HOURS'}
@@ -385,11 +362,13 @@ export default function DashboardPage() {
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.1 }}
           >
-            <Card className="bg-zinc-900 border-zinc-800 mb-6 overflow-hidden relative">
+            <Card className="mb-6 overflow-hidden relative">
               <CardContent className="p-8 text-center">
-                <Clock className="w-10 h-10 text-zinc-500 mx-auto mb-4" />
-                <p className="text-zinc-300 font-medium mb-1">No Active Session</p>
-                <p className="text-zinc-500 text-sm">
+                <span className="flex size-12 items-center justify-center rounded-full bg-surface-2 mx-auto mb-4">
+                  <Clock className="w-[22px] h-[22px] text-accent-fg" />
+                </span>
+                <p className="font-display text-base font-semibold text-fg mb-1">No Active Session</p>
+                <p className="text-fg-2 text-sm">
                   {activePass
                     ? "Check in at the desk to start today's session."
                     : 'Purchase a plan or scan your voucher at the desk to check in.'}
@@ -426,8 +405,8 @@ export default function DashboardPage() {
           transition={{ delay: 0.2 }}
           className="mb-6"
         >
-          <h2 className="text-sm font-semibold text-zinc-100 mb-3 flex items-center">
-            <Receipt className="w-4 h-4 mr-2 text-amber-500" />
+          <h2 className="font-display text-sm font-semibold text-fg mb-3 flex items-center">
+            <Receipt className="w-4 h-4 mr-2 text-accent-fg" />
             Recent Purchases
           </h2>
           {purchases.length > 0 ? (
@@ -436,18 +415,18 @@ export default function DashboardPage() {
                 const badge = getPurchaseBadge(purchase);
                 return (
                   <Link key={purchase.id} href="/activity" className="block">
-                    <Card className="bg-zinc-900 border-zinc-800 hover:border-amber-500/50 transition-colors cursor-pointer p-3">
+                    <Card className="hover:border-line-strong hover:bg-surface-2 transition-colors cursor-pointer p-3">
                       <div className="flex items-center justify-between gap-3">
                         <div className="min-w-0 flex-1">
-                          <p className="text-sm font-semibold text-zinc-100 truncate">
+                          <p className="text-sm font-semibold text-fg truncate">
                             {purchase.plan?.title || 'Unknown Plan'}
                           </p>
-                          <p className="text-xs text-zinc-400 mt-0.5 truncate">
+                          <p className="text-xs text-fg-2 mt-0.5 truncate">
                             {formatDateSafe(purchase.createdAt, 'MMM d, yyyy · h:mm a')}
                             {purchase.paymentReference ? ` · Ref: ${purchase.paymentReference}` : ''}
                           </p>
                         </div>
-                        <Badge className={cn('shrink-0 text-[11px] py-0.5 px-2 font-medium', badge.className)}>
+                        <Badge variant={badge.variant} className="shrink-0">
                           {badge.label}
                         </Badge>
                       </div>
@@ -457,8 +436,8 @@ export default function DashboardPage() {
               })}
             </div>
           ) : (
-            <Card className="bg-zinc-900 border-zinc-800 p-4 text-center">
-              <p className="text-xs text-zinc-500 font-medium">No recent purchases</p>
+            <Card className="p-4 text-center">
+              <p className="text-xs text-fg-3 font-medium">No recent purchases</p>
             </Card>
           )}
         </motion.div>
@@ -470,11 +449,11 @@ export default function DashboardPage() {
           transition={{ delay: 0.3 }}
           className="mb-6"
         >
-          <h2 className="text-sm font-semibold text-zinc-100 mb-2 flex items-center">
-            <Zap className="w-4 h-4 mr-2 text-amber-500" />
+          <h2 className="font-display text-sm font-semibold text-fg mb-2 flex items-center">
+            <Zap className="w-4 h-4 mr-2 text-accent-fg" />
             Suggestions
           </h2>
-          <p className="text-xs text-zinc-400 mb-3">
+          <p className="text-xs text-fg-2 mb-3">
             Based on your activity recently, these are the plans we suggest for you.
           </p>
           <div className="grid grid-cols-2 gap-3">
@@ -491,24 +470,24 @@ export default function DashboardPage() {
                       type: 'plan',
                     })
                   }
-                  className="bg-zinc-900 border-zinc-800 hover:border-amber-500/50 transition-all cursor-pointer flex flex-col justify-between group p-3.5"
+                  className="hover:border-line-strong hover:bg-surface-2 transition-colors cursor-pointer flex flex-col justify-between group p-3.5"
                 >
                   <div>
                     <div className="flex items-start justify-between gap-1 mb-1">
-                      <p className="text-sm font-semibold text-zinc-100 group-hover:text-amber-400 transition-colors">
+                      <p className="text-sm font-semibold text-fg">
                         {plan.title}
                       </p>
-                      <div className="p-1 rounded bg-zinc-800 group-hover:bg-amber-500/20 text-zinc-400 group-hover:text-amber-400 transition-colors shrink-0">
+                      <div className="p-1 rounded-md bg-surface-2 group-hover:bg-accent group-hover:text-on-accent text-fg-2 transition-colors shrink-0">
                         <Plus className="w-3.5 h-3.5" />
                       </div>
                     </div>
-                    <p className="text-xs text-zinc-400 mb-2">
+                    <p className="text-xs text-fg-2 mb-2">
                       {plan.durationValue} {plan.durationUnit?.toLowerCase()}
                     </p>
                   </div>
                   <div>
-                    <p className="text-base font-bold text-amber-500">{formatKobo(discountedPrice)}</p>
-                    <p className="text-[10px] text-zinc-500 mt-0.5 group-hover:text-amber-400/80 transition-colors">
+                    <p className="font-mono text-base font-semibold text-fg">{formatKobo(discountedPrice)}</p>
+                    <p className="text-[11px] text-fg-3 mt-0.5 group-hover:text-accent-fg transition-colors">
                       Tap to add to cart
                     </p>
                   </div>
@@ -524,27 +503,25 @@ export default function DashboardPage() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.4 }}
         >
-          <Card className="bg-zinc-900 border-amber-500/20 overflow-hidden relative">
-            <div className="absolute left-0 top-0 bottom-0 w-1 bg-amber-500"></div>
+          <Card className="overflow-hidden relative">
+            <div className="absolute left-0 top-0 bottom-0 w-1 bg-accent"></div>
             <CardContent className="p-4 sm:p-5">
               <div className="flex gap-4">
-                <div className="bg-amber-500/10 p-2.5 rounded-lg h-fit shrink-0">
-                  <Megaphone className="w-5 h-5 text-amber-500" />
+                <div className="bg-accent-soft p-2.5 rounded-[10px] h-fit shrink-0">
+                  <Megaphone className="w-5 h-5 text-accent-fg" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-semibold text-zinc-100 mb-1">
+                  <h3 className="font-display text-sm font-semibold text-fg mb-1">
                     AI Bootcamp Automation this Saturday!
                   </h3>
-                  <p className="text-xs text-zinc-400 leading-relaxed mb-3">
+                  <p className="text-xs text-fg-2 leading-relaxed mb-3">
                     Join us in the conference hall at 12:00pm on saturday to learn how to Create, Automate, and Build with AI. Free for all.
                   </p>
                   <a
-                    href={`https://wa.me/2349161086158?text=${encodeURIComponent(
-                      "Hi I'm interested in Creating, Automating, and Building at the AI Bootcamp."
-                    )}`}
+                    href={whatsappLink("Hi I'm interested in Creating, Automating, and Building at the AI Bootcamp.")}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center text-xs font-semibold text-amber-500 hover:text-amber-400 transition-colors"
+                    className="inline-flex items-center text-xs font-semibold text-accent-fg hover:underline underline-offset-2"
                   >
                     RSVP Now &rarr;
                   </a>

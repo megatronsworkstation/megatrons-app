@@ -42,7 +42,7 @@ export async function fetchApi<T>(endpoint: string, options: RequestInit = {}): 
     try {
       const errorData = await response.json();
       errorMessage = errorData.message || errorMessage;
-    } catch (e) {
+    } catch {
       // Failed to parse JSON error
     }
     throw new ApiError(errorMessage, response.status);
