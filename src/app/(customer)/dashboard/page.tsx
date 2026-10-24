@@ -13,6 +13,9 @@ import { fetchApi } from '@/lib/api';
 import { whatsappLink } from '@/lib/contact';
 import { useCart } from '@/context/CartContext';
 import { useNow } from '@/lib/use-now';
+import { cn } from '@/lib/utils';
+import { ErrorState, Skeleton } from '@/components/ui/state';
+import { VipBadge, isVipPlan } from '@/components/ui/vip';
 import type { ActiveSessionResponse, ApiPlan, ApiPurchase, BusinessInfo, Page, UsageSession } from '@/types/api';
 
 import { useCustomerEventListener } from '@/context/RealtimeContext';
@@ -22,13 +25,16 @@ import { ActivePassCard } from '@/components/dashboard/ActivePassCard';
 
 export default function DashboardPage() {
   const { user } = useAuth();
-  const { addItem } = useCart();
+  const { addItem, ordersVersion } = useCart();
   const [activeSession, setActiveSession] = useState<UsageSession | null>(null);
   const [todayCheckIn, setTodayCheckIn] = useState<ActiveSessionResponse['todayCheckIn']>(null);
   const [plans, setPlans] = useState<ApiPlan[]>([]);
   const [purchases, setPurchases] = useState<ApiPurchase[]>([]);
   const [allUserPurchases, setAllUserPurchases] = useState<ApiPurchase[]>([]);
   const [businessInfo, setBusinessInfo] = useState<BusinessInfo | null>(null);
+  // Until the first load finishes, sections show skeletons rather than "nothing here" states.
+  const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState({ session: false, purchases: false, plans: false });
   // Re-checks every 30s whether the session countdown has run out.
   const now = useNow(30_000);
 
@@ -78,32 +84,59 @@ export default function DashboardPage() {
     return endOfDay.toISOString();
   };
   
-  const reloadDashboardData = async () => {
-    try {
-      const [sessionResult, purchasesResult, infoResult] = await Promise.allSettled([
-        fetchApi<ActiveSessionResponse>('/me/sessions/active'),
-        fetchApi<Page<ApiPurchase>>('/me/purchases'),
-        fetchApi<BusinessInfo>('/info'),
-      ]);
+  const loadDashboard = (includePlans: boolean) =>
+    Promise.allSettled([
+      fetchApi<ActiveSessionResponse>('/me/sessions/active'),
+      fetchApi<Page<ApiPurchase>>('/me/purchases'),
+      fetchApi<BusinessInfo>('/info'),
+      includePlans ? fetchApi<Page<ApiPlan>>('/plans') : Promise.resolve(null),
+    ]).then(([sessionResult, purchasesResult, infoResult, plansResult]) => {
       if (sessionResult.status === 'fulfilled') {
         setActiveSession(sessionResult.value.session);
         setTodayCheckIn(sessionResult.value.todayCheckIn || null);
+      } else {
+        console.error('Failed to load active session:', sessionResult.reason);
       }
+
       if (purchasesResult.status === 'fulfilled') {
-        // Simply pull the last three purchases made, regardless of status
+        // Pull last three purchases made, regardless of status
         const allPurchases = (purchasesResult.value.items || [])
           .slice()
           .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
         setPurchases(allPurchases.slice(0, 3));
         setAllUserPurchases(allPurchases);
+      } else {
+        console.error('Failed to load purchases:', purchasesResult.reason);
       }
+
       if (infoResult.status === 'fulfilled') {
         setBusinessInfo(infoResult.value);
       }
-    } catch (err) {
-      console.error('reloadDashboardData error:', err);
-    }
-  };
+
+      if (plansResult.status === 'fulfilled' && plansResult.value) {
+        const allPlans = plansResult.value.items || [];
+        const basic4h = allPlans.find((p) =>
+          p.title?.toLowerCase().includes('basic') && p.title?.includes('4'),
+        );
+        const vip4h = allPlans.find((p) =>
+          p.title?.toLowerCase().includes('vip') && p.title?.includes('4'),
+        );
+        const suggested = [basic4h, vip4h].filter((p): p is ApiPlan => Boolean(p));
+        setPlans(suggested.length > 0 ? suggested : allPlans.slice(0, 2));
+      } else if (plansResult.status === 'rejected') {
+        console.error('Failed to load plans:', plansResult.reason);
+      }
+
+      setFailed((prev) => ({
+        session: sessionResult.status === 'rejected',
+        purchases: purchasesResult.status === 'rejected',
+        plans: includePlans ? plansResult.status === 'rejected' : prev.plans,
+      }));
+      setLoaded(true);
+    });
+
+  const reloadDashboardData = () => loadDashboard(false);
+  const retryFailed = () => loadDashboard(failed.plans);
 
   const getPurchaseBadge = (purchase: ApiPurchase): { label: string; variant: BadgeProps['variant'] } => {
     if (purchase.status === 'VERIFIED') {
@@ -134,58 +167,15 @@ export default function DashboardPage() {
   };
 
   useEffect(() => {
-    async function loadData() {
-      try {
-        const [sessionResult, plansResult, purchasesResult, infoResult] = await Promise.allSettled([
-          fetchApi<ActiveSessionResponse>('/me/sessions/active'),
-          fetchApi<Page<ApiPlan>>('/plans'),
-          fetchApi<Page<ApiPurchase>>('/me/purchases'),
-          fetchApi<BusinessInfo>('/info'),
-        ]);
-
-        if (sessionResult.status === 'fulfilled') {
-          setActiveSession(sessionResult.value.session);
-          setTodayCheckIn(sessionResult.value.todayCheckIn || null);
-        } else {
-          console.error('Failed to load active session:', sessionResult.reason);
-        }
-
-        if (plansResult.status === 'fulfilled') {
-          const allPlans = plansResult.value.items || [];
-          const basic4h = allPlans.find((p) =>
-            p.title?.toLowerCase().includes('basic') && p.title?.includes('4'),
-          );
-          const vip4h = allPlans.find((p) =>
-            p.title?.toLowerCase().includes('vip') && p.title?.includes('4'),
-          );
-          const suggested = [basic4h, vip4h].filter((p): p is ApiPlan => Boolean(p));
-          setPlans(suggested.length > 0 ? suggested : allPlans.slice(0, 2));
-        } else {
-          console.error('Failed to load plans:', plansResult.reason);
-        }
-
-        if (purchasesResult.status === 'fulfilled') {
-          // Pull last three purchases made, regardless of status
-          const allPurchases = (purchasesResult.value.items || [])
-            .slice()
-            .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-          setPurchases(allPurchases.slice(0, 3));
-          setAllUserPurchases(allPurchases);
-        } else {
-          console.error('Failed to load purchases:', purchasesResult.reason);
-        }
-
-        if (infoResult.status === 'fulfilled') {
-          setBusinessInfo(infoResult.value);
-        }
-      } catch (err) {
-        console.error('Dashboard loadData error:', err);
-      }
-    }
     if (user) {
-      loadData();
+      loadDashboard(true);
     }
   }, [user]);
+
+  // A checkout just finished: show the new order (under review) without a reload.
+  useEffect(() => {
+    if (ordersVersion > 0) loadDashboard(false);
+  }, [ordersVersion]);
 
   // Instant update when staff verifies payment
   useCustomerEventListener('PURCHASE_VERIFIED', (event) => {
@@ -241,6 +231,7 @@ export default function DashboardPage() {
           durationUnit: 'HOURS',
           expiresAt: activeSession.expiresAt,
           isHourly: true,
+          status: 'active' as const,
         };
       }
 
@@ -258,6 +249,7 @@ export default function DashboardPage() {
         durationUnit: p?.durationUnit || 'DAYS',
         expiresAt: activeSession.expiresAt,
         isHourly: false,
+        status: totalDays > 1 && daysRemaining <= 1 ? ('ending' as const) : ('active' as const),
       };
     }
 
@@ -269,6 +261,7 @@ export default function DashboardPage() {
     );
     if (verifiedPass) {
       const p = verifiedPass.plan || verifiedPass.planSnapshot;
+      const status = verifiedPass.usageSessionId ? ('active' as const) : ('ready' as const);
       const isHourly = p?.durationUnit === 'HOURS';
       const durationValue = p?.durationValue || 1;
 
@@ -282,6 +275,7 @@ export default function DashboardPage() {
           durationUnit: 'HOURS',
           expiresAt: null,
           isHourly: true,
+          status,
         };
       }
 
@@ -295,6 +289,7 @@ export default function DashboardPage() {
         durationUnit: p?.durationUnit || 'DAYS',
         expiresAt: null,
         isHourly: false,
+        status,
       };
     }
 
@@ -343,7 +338,18 @@ export default function DashboardPage() {
         </motion.div>
 
         {/* Active Session Countdown or No Active Session */}
-        {hasActiveSession && activeSession ? (
+        {!loaded ? (
+          <div className="mb-6 rounded-2xl border border-line bg-surface p-5 space-y-3" aria-busy="true">
+            <span className="sr-only">Loading your session...</span>
+            <Skeleton className="h-3 w-28" />
+            <Skeleton className="h-8 w-40" />
+            <Skeleton className="h-1.5 w-full bg-surface-2" />
+          </div>
+        ) : failed.session ? (
+          <ErrorState compact title="Couldn't check your session." className="mb-6" onRetry={retryFailed}>
+            Your pass may still be active.
+          </ErrorState>
+        ) : hasActiveSession && activeSession ? (
           <motion.div
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
@@ -394,6 +400,7 @@ export default function DashboardPage() {
               durationUnit={activePass.durationUnit}
               isHourly={activePass.isHourly}
               durationValue={activePass.durationValue}
+              status={activePass.status}
             />
           </motion.div>
         )}
@@ -409,13 +416,28 @@ export default function DashboardPage() {
             <Receipt className="w-4 h-4 mr-2 text-accent-fg" />
             Recent Purchases
           </h2>
-          {purchases.length > 0 ? (
+          {!loaded ? (
+            <div className="space-y-2.5" aria-busy="true">
+              <span className="sr-only">Loading your purchases...</span>
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="rounded-2xl border border-line bg-surface p-3 flex items-center justify-between">
+                  <div className="space-y-2">
+                    <Skeleton className="h-4 w-28" />
+                    <Skeleton className="h-3 w-44 bg-surface-2" />
+                  </div>
+                  <Skeleton className="h-[22px] w-24 rounded-full" />
+                </div>
+              ))}
+            </div>
+          ) : failed.purchases ? (
+            <ErrorState compact title="Couldn't load your purchases." onRetry={retryFailed} />
+          ) : purchases.length > 0 ? (
             <div className="space-y-2.5">
               {purchases.slice(0, 3).map((purchase) => {
                 const badge = getPurchaseBadge(purchase);
                 return (
-                  <Link key={purchase.id} href="/activity" className="block">
-                    <Card className="hover:border-line-strong hover:bg-surface-2 transition-colors cursor-pointer p-3">
+                  <Link key={purchase.id} href="/activity" className="block rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-fg">
+                    <Card className="hover:border-line-strong hover:bg-surface-2 active:bg-surface-2 transition-colors cursor-pointer p-3">
                       <div className="flex items-center justify-between gap-3">
                         <div className="min-w-0 flex-1">
                           <p className="text-sm font-semibold text-fg truncate">
@@ -425,6 +447,17 @@ export default function DashboardPage() {
                             {formatDateSafe(purchase.createdAt, 'MMM d, yyyy · h:mm a')}
                             {purchase.paymentReference ? ` · Ref: ${purchase.paymentReference}` : ''}
                           </p>
+                          {purchase.status === 'REJECTED' && (
+                            <>
+                              <p className="text-xs text-danger mt-1 line-clamp-1">
+                                {purchase.rejectionReason || 'Verification failed'}
+                              </p>
+                              <p className="text-xs font-medium text-fg-2 mt-0.5">Tap to see what to do</p>
+                            </>
+                          )}
+                          {purchase.status === 'AWAITING_RECEIPT' && (
+                            <p className="text-xs text-fg-2 mt-1">No receipt yet. Upload it in Activity.</p>
+                          )}
                         </div>
                         <Badge variant={badge.variant} className="shrink-0">
                           {badge.label}
@@ -456,45 +489,76 @@ export default function DashboardPage() {
           <p className="text-xs text-fg-2 mb-3">
             Based on your activity recently, these are the plans we suggest for you.
           </p>
-          <div className="grid grid-cols-2 gap-3">
-            {plans.map((plan) => {
-              const discountedPrice = plan.priceKobo;
-              return (
-                <Card
-                  key={plan.id}
-                  onClick={() =>
-                    addItem({
-                      id: plan.id,
-                      name: plan.title,
-                      priceKobo: plan.priceKobo,
-                      type: 'plan',
-                    })
-                  }
-                  className="hover:border-line-strong hover:bg-surface-2 transition-colors cursor-pointer flex flex-col justify-between group p-3.5"
-                >
-                  <div>
-                    <div className="flex items-start justify-between gap-1 mb-1">
-                      <p className="text-sm font-semibold text-fg">
-                        {plan.title}
-                      </p>
-                      <div className="p-1 rounded-md bg-surface-2 group-hover:bg-accent group-hover:text-on-accent text-fg-2 transition-colors shrink-0">
-                        <Plus className="w-3.5 h-3.5" />
+          {!loaded ? (
+            <div className="grid grid-cols-2 gap-3" aria-busy="true">
+              {[0, 1].map((i) => (
+                <div key={i} className="rounded-2xl border border-line bg-surface p-3.5 space-y-3">
+                  <Skeleton className="h-4 w-24" />
+                  <Skeleton className="h-3 w-14 bg-surface-2" />
+                  <Skeleton className="h-5 w-20" />
+                </div>
+              ))}
+            </div>
+          ) : failed.plans ? (
+            <ErrorState compact title="Couldn't load suggestions." onRetry={retryFailed} />
+          ) : plans.length === 0 ? (
+            <p className="text-xs text-fg-3">No suggestions right now.</p>
+          ) : (
+            <div className="grid grid-cols-2 gap-3">
+              {plans.map((plan) => {
+                const discountedPrice = plan.priceKobo;
+                const vip = isVipPlan(plan);
+                const add = () =>
+                  addItem({
+                    id: plan.id,
+                    name: plan.title,
+                    priceKobo: plan.priceKobo,
+                    type: 'plan',
+                    premium: vip,
+                  });
+                return (
+                  <Card
+                    key={plan.id}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`Add ${plan.title} to cart`}
+                    onClick={add}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        add();
+                      }
+                    }}
+                    className={cn(
+                      'hover:border-line-strong hover:bg-surface-2 active:scale-[0.98] transition-[background-color,border-color,transform] cursor-pointer flex flex-col justify-between group p-3.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-fg',
+                      vip && 'vip-surface',
+                    )}
+                  >
+                    <div>
+                      <div className="flex items-start justify-between gap-1 mb-1">
+                        <p className="text-sm font-semibold text-fg">
+                          {plan.title}
+                        </p>
+                        <div className="p-1 rounded-md bg-surface-2 group-hover:bg-accent group-hover:text-on-accent text-fg-2 transition-colors shrink-0">
+                          <Plus className="w-3.5 h-3.5" />
+                        </div>
                       </div>
+                      {vip && <VipBadge className="mb-1.5" />}
+                      <p className="text-xs text-fg-2 mb-2">
+                        {plan.durationValue} {plan.durationUnit?.toLowerCase()}
+                      </p>
                     </div>
-                    <p className="text-xs text-fg-2 mb-2">
-                      {plan.durationValue} {plan.durationUnit?.toLowerCase()}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="font-mono text-base font-semibold text-fg">{formatKobo(discountedPrice)}</p>
-                    <p className="text-[11px] text-fg-3 mt-0.5 group-hover:text-accent-fg transition-colors">
-                      Tap to add to cart
-                    </p>
-                  </div>
-                </Card>
-              );
-            })}
-          </div>
+                    <div>
+                      <p className="font-mono text-base font-semibold text-fg">{formatKobo(discountedPrice)}</p>
+                      <p className="text-[11px] text-fg-3 mt-0.5 group-hover:text-accent-fg transition-colors">
+                        Tap to add to cart
+                      </p>
+                    </div>
+                  </Card>
+                );
+              })}
+            </div>
+          )}
         </motion.div>
 
         {/* Community Announcement Banner */}
@@ -521,7 +585,7 @@ export default function DashboardPage() {
                     href={whatsappLink("Hi I'm interested in Creating, Automating, and Building at the AI Bootcamp.")}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center text-xs font-semibold text-accent-fg hover:underline underline-offset-2"
+                    className="-my-1 inline-flex min-h-9 items-center text-xs font-semibold text-accent-fg hover:underline underline-offset-2 touch:min-h-11"
                   >
                     RSVP Now &rarr;
                   </a>

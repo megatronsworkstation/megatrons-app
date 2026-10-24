@@ -24,7 +24,7 @@ export function ThemeSwitch({ className }: { className?: string }) {
       aria-label={`Theme: ${current.label}. Switch to ${next.label}`}
       title={`Theme: ${current.label}`}
       className={cn(
-        'inline-flex h-9 w-9 items-center justify-center rounded-[10px] text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent',
+        'inline-flex h-9 w-9 items-center justify-center rounded-[10px] text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg active:bg-surface-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-fg touch:h-11 touch:w-11',
         className,
       )}
     >

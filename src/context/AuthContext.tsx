@@ -19,6 +19,8 @@ interface AuthContextType {
 	user: UserProfile | null;
 	isAuthenticated: boolean;
 	isInitializing: boolean;
+	/** The profile couldn't be loaded for a reason other than being signed out (offline, server down). */
+	authError: boolean;
 	loginWithGoogle: () => Promise<void>;
 	logout: () => Promise<void>;
 	refreshUser: () => Promise<void>;
@@ -30,13 +32,16 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 export function AuthProvider({ children }: { children: React.ReactNode }) {
 	const [user, setUser] = useState<UserProfile | null>(null);
 	const [isInitializing, setIsInitializing] = useState(true);
+	const [authError, setAuthError] = useState(false);
 
 	const refreshUser = useCallback(async () => {
 		try {
 			// This relies on the browser automatically sending the mg_session cookie
 			const profile = await fetchApi<UserProfile>("/me");
 			setUser(profile);
+			setAuthError(false);
 		} catch (error: unknown) {
+			setAuthError(!(error instanceof ApiError && error.status === 401));
 			if (error instanceof ApiError && error.status === 401) {
 				// Expired or revoked session: clear cookie so proxy doesn't treat as logged in
 				fetch("/auth/logout", { method: "POST" }).catch(() => {});
@@ -112,6 +117,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 				user,
 				isAuthenticated: !!user,
 				isInitializing,
+				authError,
 				loginWithGoogle,
 				logout,
 				refreshUser,

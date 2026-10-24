@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils';
 import { format } from 'date-fns';
 import { Compass } from 'lucide-react';
 import { useNow } from '@/lib/use-now';
+import { Badge } from '@/components/ui/badge';
 
 export type TimerVariant = 'departure-track' | 'dual-stat';
 
@@ -100,10 +101,14 @@ function useCountdownState({
     }
   }
 
+  // The last 30 minutes are "ending soon", like the staff app's closing-soon banner.
+  const phase: 'active' | 'ending' | 'ended' = isExpired ? 'ended' : timeLeft.hours * 60 + timeLeft.minutes < 30 ? 'ending' : 'active';
+
   return {
     hours: timeLeft.hours,
     minutes: timeLeft.minutes,
     isExpired,
+    phase,
     progressPercent,
     elapsedPercent,
     endTimeFormatted,
@@ -123,6 +128,7 @@ export const DepartureTrackTimer = ({
   const {
     hours,
     minutes,
+    phase,
     elapsedPercent,
     endTimeFormatted,
     startTimeFormatted,
@@ -135,10 +141,17 @@ export const DepartureTrackTimer = ({
         <span className="text-xs font-semibold uppercase tracking-[0.06em] text-fg-2 truncate">
           {planTitle}
         </span>
-        <div className="font-mono text-sm sm:text-base font-semibold text-accent-fg bg-accent-soft px-2.5 py-0.5 rounded-lg">
+        <div
+          className={cn(
+            'font-mono text-sm sm:text-base font-semibold px-2.5 py-0.5 rounded-lg',
+            phase === 'active' && 'text-accent-fg bg-accent-soft',
+            phase === 'ending' && 'text-warning bg-warning-soft',
+            phase === 'ended' && 'text-fg-2 bg-surface-3',
+          )}
+        >
           {formatTimeRemaining(hours, minutes)}{' '}
-          <span className="text-[10px] font-sans font-medium text-accent-fg uppercase">
-            Left
+          <span className="text-[10px] font-sans font-medium uppercase">
+            {phase === 'ended' ? 'Ended' : 'Left'}
           </span>
         </div>
       </div>
@@ -147,10 +160,10 @@ export const DepartureTrackTimer = ({
       <div className="relative mt-2.5 mb-1.5">
         <div className="w-full h-3.5 sm:h-4 bg-surface-3 rounded-full overflow-hidden p-0.5">
           <div
-            className="h-full bg-accent rounded-full transition-all duration-700 relative overflow-hidden"
+            className={cn('h-full rounded-full transition-all duration-700 relative overflow-hidden', phase === 'ending' ? 'bg-warning' : 'bg-accent')}
             style={{ width: `${Math.max(2, Math.min(100, elapsedPercent))}%` }}
           >
-            <div className="absolute inset-0 w-full h-full animate-shimmer pointer-events-none bg-[linear-gradient(110deg,transparent_0%,rgba(255,255,255,0.3)_50%,transparent_100%)] bg-[length:200%_100%]" />
+            <div className="absolute inset-0 w-full h-full animate-shimmer motion-reduce:hidden pointer-events-none bg-[linear-gradient(110deg,transparent_0%,rgba(255,255,255,0.3)_50%,transparent_100%)] bg-[length:200%_100%]" />
           </div>
         </div>
 
@@ -176,6 +189,7 @@ export const DualStatTimer = ({
   const {
     hours,
     minutes,
+    phase,
     progressPercent,
     endTimeFormatted,
   } = useCountdownState({ targetTime, startTime, isDaily });
@@ -193,8 +207,15 @@ export const DualStatTimer = ({
             <span className="font-mono text-2xl sm:text-3xl font-semibold text-fg tracking-tight">
               {formatTimeRemaining(hours, minutes)}
             </span>
-            <span className="text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-accent-fg bg-accent-soft px-1.5 py-0.5 rounded font-mono">
-              left
+            <span
+              className={cn(
+                'text-[10px] sm:text-xs font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded font-mono',
+                phase === 'active' && 'text-accent-fg bg-accent-soft',
+                phase === 'ending' && 'text-warning bg-warning-soft',
+                phase === 'ended' && 'text-fg-2 bg-surface-3',
+              )}
+            >
+              {phase === 'ended' ? 'ended' : 'left'}
             </span>
           </div>
         </div>
@@ -214,7 +235,7 @@ export const DualStatTimer = ({
       {/* Bottom Border: Slightly bigger status bar (5px) */}
       <div className="h-[5px] w-full bg-surface-3 overflow-hidden">
         <div
-          className="h-full bg-accent transition-all duration-700"
+          className={cn('h-full transition-all duration-700', phase === 'ending' ? 'bg-warning' : 'bg-accent')}
           style={{ width: `${progressPercent}%` }}
         />
       </div>
@@ -243,6 +264,8 @@ export const SessionCountdown = ({
     return initialVariant;
   });
 
+  const { phase } = useCountdownState({ targetTime, startTime, isDaily });
+
   const handleSelectVariant = (v: TimerVariant) => {
     setVariant(v);
     if (typeof window !== 'undefined') {
@@ -255,19 +278,24 @@ export const SessionCountdown = ({
     <div className="mb-6 space-y-2">
       {/* Inconspicuous, minimal toggle aligned right above the card */}
       <div className="flex items-center justify-between px-1 text-xs">
-        <span className="text-[11px] font-semibold text-fg-3 uppercase tracking-[0.06em]">
-          Active Session
+        <span className="flex items-center gap-2">
+          <span className="text-[11px] font-semibold text-fg-3 uppercase tracking-[0.06em]">
+            Active Session
+          </span>
+          {phase === 'ending' && <Badge variant="warning">Ending soon</Badge>}
+          {phase === 'ended' && <Badge variant="secondary">Ended</Badge>}
         </span>
         <div className="flex items-center bg-surface p-0.5 rounded-lg border border-line">
           <button
             type="button"
             onClick={() => handleSelectVariant('dual-stat')}
             className={cn(
-              'px-2 py-0.5 text-[10px] font-medium rounded-md transition-colors cursor-pointer',
+              'px-2 py-0.5 text-[10px] font-medium rounded-md transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-fg touch:min-h-11 touch:px-3.5 touch:text-xs',
               variant === 'dual-stat'
                 ? 'bg-surface-3 text-fg font-semibold shadow-sm'
-                : 'text-fg-3 hover:text-fg'
+                : 'text-fg-3 hover:text-fg active:bg-surface-2'
             )}
+            aria-pressed={variant === 'dual-stat'}
           >
             Dual
           </button>
@@ -275,11 +303,12 @@ export const SessionCountdown = ({
             type="button"
             onClick={() => handleSelectVariant('departure-track')}
             className={cn(
-              'px-2 py-0.5 text-[10px] font-medium rounded-md transition-colors cursor-pointer',
+              'px-2 py-0.5 text-[10px] font-medium rounded-md transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-fg touch:min-h-11 touch:px-3.5 touch:text-xs',
               variant === 'departure-track'
                 ? 'bg-surface-3 text-fg font-semibold shadow-sm'
-                : 'text-fg-3 hover:text-fg'
+                : 'text-fg-3 hover:text-fg active:bg-surface-2'
             )}
+            aria-pressed={variant === 'departure-track'}
           >
             Track
           </button>

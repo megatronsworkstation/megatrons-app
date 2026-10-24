@@ -21,7 +21,7 @@ interface ToastProps {
 
 export function RealtimeToastContainer({ toasts, onDismiss }: ToastProps) {
   return (
-    <div className="fixed top-4 inset-x-0 sm:inset-x-auto sm:right-4 z-50 flex flex-col gap-2 max-w-sm mx-auto sm:mx-0 px-4 sm:px-0 pointer-events-none">
+    <div className="fixed top-[max(1rem,env(safe-area-inset-top))] inset-x-0 sm:inset-x-auto sm:right-4 z-[110] flex flex-col gap-2 max-w-sm mx-auto sm:mx-0 px-4 sm:px-0 pointer-events-none" role="status" aria-live="polite">
       <AnimatePresence>
         {toasts.map((toast) => (
           <motion.div
@@ -67,7 +67,7 @@ export function RealtimeToastContainer({ toasts, onDismiss }: ToastProps) {
 
             <button
               onClick={() => onDismiss(toast.id)}
-              className="text-fg-3 hover:text-fg transition-colors p-0.5 rounded-md hover:bg-surface-2"
+              className="-m-1 flex size-7 shrink-0 items-center justify-center rounded-md text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg active:bg-surface-3 touch:size-11 touch:-m-2.5"
               aria-label="Dismiss notification"
             >
               <X className="w-4 h-4" />

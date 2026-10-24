@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { errorMessage } from '@/lib/helpers';
-import { LogOut, User, Mail, Phone, Edit2, X, Check, Briefcase, FileText } from 'lucide-react';
+import { LogOut, User, Mail, Phone, Edit2, X, Check, Briefcase, FileText, Loader2 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -36,6 +36,7 @@ export default function ProfilePage() {
   const [description, setDescription] = useState(() => readAdditionalDetails(user?.id).description);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [loggingOut, setLoggingOut] = useState(false);
 
   if (!user) return null;
 
@@ -47,6 +48,7 @@ export default function ProfilePage() {
     .toUpperCase();
 
   const handleLogout = async () => {
+    setLoggingOut(true);
     await logout();
   };
 
@@ -318,9 +320,10 @@ export default function ProfilePage() {
           variant="destructive" 
           className="w-full"
           onClick={handleLogout}
+          disabled={loggingOut}
         >
-          <LogOut className="w-4 h-4 mr-2" />
-          Log Out
+          {loggingOut ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <LogOut className="w-4 h-4 mr-2" />}
+          {loggingOut ? 'Logging Out...' : 'Log Out'}
         </Button>
       </motion.div>
     </div>

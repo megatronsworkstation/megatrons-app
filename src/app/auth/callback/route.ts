@@ -1,19 +1,16 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { safeReturnPath } from '@/lib/safe-path';
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const token = searchParams.get('token');
-  const rawReturnPath = searchParams.get('returnPath') || '/dashboard';
-  const safeReturnPath =
-    rawReturnPath.startsWith('/') && !rawReturnPath.startsWith('//')
-      ? rawReturnPath
-      : '/dashboard';
+  const returnPath = safeReturnPath(searchParams.get('returnPath'), request.nextUrl.origin);
 
   if (!token) {
     return NextResponse.redirect(new URL('/sign-in?error=missing_token', request.url));
   }
 
-  const response = NextResponse.redirect(new URL(safeReturnPath, request.url));
+  const response = NextResponse.redirect(new URL(returnPath, request.url));
   const isProd = process.env.NODE_ENV === 'production';
   const cookieOpts = {
     httpOnly: true,

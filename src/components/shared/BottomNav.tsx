@@ -39,8 +39,8 @@ export function BottomNav() {
                 href={item.href}
                 aria-current={isActive ? 'page' : undefined}
                 className={cn(
-                  'relative flex h-[52px] flex-1 flex-col items-center justify-center gap-[3px] rounded-full transition-colors',
-                  isActive ? 'text-accent-fg' : 'text-fg-3 hover:text-fg'
+                  'relative flex h-[52px] flex-1 flex-col items-center justify-center gap-[3px] rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-fg',
+                  isActive ? 'text-accent-fg' : 'text-fg-3 hover:bg-surface-3/60 hover:text-fg active:bg-surface-3'
                 )}
               >
                 {isActive && (

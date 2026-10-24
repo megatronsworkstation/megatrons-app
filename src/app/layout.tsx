@@ -4,6 +4,7 @@ import { AuthProvider } from "@/context/AuthContext";
 import { RealtimeProvider } from "@/context/RealtimeContext";
 import { CartProvider } from "@/context/CartContext";
 import { CartDrawer } from "@/components/shared/CartDrawer";
+import { MotionProvider } from "@/components/shared/MotionProvider";
 import { themeScript } from "@/lib/theme";
 import "./globals.css";
 
@@ -22,6 +23,7 @@ export const viewport: Viewport = {
   initialScale: 1,
   maximumScale: 1,
   userScalable: false,
+  viewportFit: "cover",
   themeColor: "#f5f8f2",
 };
 
@@ -37,14 +39,16 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body className="min-h-full bg-bg text-fg">
-        <AuthProvider>
-          <RealtimeProvider>
-            <CartProvider>
-              {children}
-              <CartDrawer />
-            </CartProvider>
-          </RealtimeProvider>
-        </AuthProvider>
+        <MotionProvider>
+          <AuthProvider>
+            <RealtimeProvider>
+              <CartProvider>
+                {children}
+                <CartDrawer />
+              </CartProvider>
+            </RealtimeProvider>
+          </AuthProvider>
+        </MotionProvider>
       </body>
     </html>
   );

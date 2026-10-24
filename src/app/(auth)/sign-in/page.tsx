@@ -4,10 +4,12 @@ import { useEffect, useState, Suspense } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { motion } from 'motion/react';
-import { AlertCircle } from 'lucide-react';
+import { AlertCircle, WifiOff } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/context/AuthContext';
 import { Logo } from '@/components/brand/logo';
+import { safeReturnPath } from '@/lib/safe-path';
+import { useOnline } from '@/lib/device';
 
 function signInErrorMessage(errCode: string | null): string {
   if (!errCode) return '';
@@ -28,16 +30,12 @@ function SignInContent() {
   const searchParams = useSearchParams();
   const { loginWithGoogle, isAuthenticated } = useAuth();
   const [loading, setLoading] = useState(false);
+  const online = useOnline();
   const [error, setError] = useState(() => signInErrorMessage(searchParams.get('error')));
 
   useEffect(() => {
     if (isAuthenticated) {
-      const redirectTo = searchParams.get('redirectTo');
-      const safePath =
-        redirectTo && redirectTo.startsWith('/') && !redirectTo.startsWith('//')
-          ? redirectTo
-          : '/dashboard';
-      router.replace(safePath);
+      router.replace(safeReturnPath(searchParams.get('redirectTo'), window.location.origin));
     }
   }, [isAuthenticated, router, searchParams]);
 
@@ -79,12 +77,19 @@ function SignInContent() {
         </div>
       )}
 
+      {!online && (
+        <div role="status" className="flex items-start gap-2.5 text-sm text-fg bg-surface-2 rounded-xl px-3.5 py-3">
+          <WifiOff size={18} className="shrink-0 mt-0.5 text-fg-2" />
+          <span>You&apos;re offline. Connect to the internet to sign in.</span>
+        </div>
+      )}
+
       <div className="space-y-4">
         <Button 
           onClick={handleGoogleSignIn}
           size="lg"
           className="w-full"
-          disabled={loading}
+          disabled={loading || !online}
         >
           <svg className="!size-5" viewBox="0 0 24 24" aria-hidden>
             <path
@@ -110,7 +115,7 @@ function SignInContent() {
 
       <div className="text-center mt-6">
         <p className="text-sm text-fg-3">
-          Just browsing? <Link href="/catalog" className="font-medium text-accent-fg hover:underline">View Catalog</Link>
+          Just browsing? <Link href="/catalog" className="inline-flex min-h-9 items-center font-medium text-accent-fg hover:underline touch:min-h-11">View Catalog</Link>
         </p>
       </div>
 

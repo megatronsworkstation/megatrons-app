@@ -1,5 +1,9 @@
 @import "tailwindcss";
 
+/* Input-type variants: touch screens get bigger tap targets, not just narrow screens. */
+@custom-variant touch (@media (pointer: coarse));
+@custom-variant fine (@media (pointer: fine));
+
 /*
  * Theme tokens, shared with the staff app (megatrons-admin-app).
  * Light is the default; Dark and Brand (Megatron's deep green) are chosen per device.
@@ -30,6 +34,9 @@
   --info: #1d4ed8;
   --info-soft: #e8f0ff;
   --overlay: #001e1259;
+  --vip-from: #001e12;
+  --vip-to: #0b4a2c;
+  --vip-line: #c9a14a99;
 }
 
 [data-theme='dark'] {
@@ -57,6 +64,9 @@
   --info: #8ccbff;
   --info-soft: #8ccbff1a;
   --overlay: #000000b3;
+  --vip-from: #10251a;
+  --vip-to: #1d4a2f;
+  --vip-line: #f5c56b66;
 }
 
 /* Brand: Megatron's Workstation greens and lime, from megatronsworkstation.com */
@@ -85,6 +95,9 @@
   --info: #8ccbff;
   --info-soft: #8ccbff1f;
   --overlay: #000a06b3;
+  --vip-from: #063a25;
+  --vip-to: #0f5c38;
+  --vip-line: #f5c56b80;
 }
 
 @theme inline {
@@ -111,6 +124,7 @@
   --color-info: var(--info);
   --color-info-soft: var(--info-soft);
   --color-overlay: var(--overlay);
+  --color-vip-gold: #f5c56b;
 
   --animate-fade-in: fade-in 160ms ease-out;
 
@@ -139,6 +153,12 @@
     touch-action: manipulation;
   }
 
+  /* Keyboard focus everywhere; components with their own ring set outline-none. */
+  :focus-visible {
+    outline: 2px solid var(--accent-fg);
+    outline-offset: 2px;
+  }
+
   ::selection {
     background: var(--accent);
     color: var(--on-accent);
@@ -152,6 +172,68 @@
 
 @keyframes fade-in {
   from { opacity: 0; }
+}
+
+/*
+ * VIP plans: a deep green card with a gold edge, a soft gold glow and a slow sheen.
+ * Inside it the theme tokens are re-pointed, so text, lines and chips read well on the dark card
+ * in Light, Dark and Brand alike.
+ */
+.vip-surface {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  color-scheme: dark;
+  background: linear-gradient(140deg, var(--vip-from), var(--vip-to));
+  border-color: var(--vip-line) !important;
+  --fg: #f3ffeb;
+  --fg-2: #c3d8c8;
+  --fg-3: #8fab98;
+  --line: #ffffff1f;
+  --line-strong: #ffffff38;
+  --surface: #ffffff0a;
+  --surface-2: #ffffff12;
+  --surface-3: #ffffff1f;
+  --accent-fg: #aaff7e;
+  --accent-soft: #aaff7e1f;
+  --success: #aaff7e;
+  --success-soft: #aaff7e1f;
+  color: var(--fg);
+}
+
+.vip-surface::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: -60%;
+  right: -30%;
+  width: 70%;
+  aspect-ratio: 1;
+  border-radius: 9999px;
+  background: radial-gradient(circle, #f5c56b38, transparent 65%);
+  pointer-events: none;
+}
+
+.vip-surface::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 35%, #ffffff14 46%, #f5c56b2e 50%, #ffffff14 54%, transparent 65%);
+  transform: translateX(-100%);
+  animation: vip-sheen 7s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes vip-sheen {
+  0%, 15% { transform: translateX(-100%); }
+  55%, 100% { transform: translateX(100%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vip-surface::before {
+    display: none;
+  }
 }
 
 /* Pulsing animation for countdown warnings */

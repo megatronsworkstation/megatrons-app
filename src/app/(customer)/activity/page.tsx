@@ -9,7 +9,6 @@ import {
   List,
   ChevronLeft,
   ChevronRight,
-  Loader2,
   CalendarCheck,
   Receipt,
 } from 'lucide-react';
@@ -18,7 +17,9 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { useCustomerEventListener, useRealtime } from '@/context/RealtimeContext';
-import { ordersNeedingReceipt, ReceiptUploadCard } from '@/components/activity/ReceiptUploadCard';
+import { useCart } from '@/context/CartContext';
+import { receiptOrders, ReceiptUploadCard } from '@/components/activity/ReceiptUploadCard';
+import { EmptyState, ErrorState, Skeleton } from '@/components/ui/state';
 import type { ApiPurchase, Page, UsageSession } from '@/types/api';
 
 const formatDateSafe = (dateStr: string | null | undefined, fmt: string) => {
@@ -168,7 +169,10 @@ export default function ActivityPage() {
   const [sessions, setSessions] = useState<UsageSession[]>([]);
   const [purchases, setPurchases] = useState<ApiPurchase[]>([]);
   const [loading, setLoading] = useState(true);
+  const [sessionsFailed, setSessionsFailed] = useState(false);
+  const [purchasesFailed, setPurchasesFailed] = useState(false);
   const { showToast } = useRealtime();
+  const { ordersVersion } = useCart();
 
   // Calendar states
   const [currentMonth, setCurrentMonth] = useState(() => new Date());
@@ -181,6 +185,7 @@ export default function ActivityPage() {
       .then((res) => {
         const loaded = res.items || [];
         setSessions(loaded);
+        setSessionsFailed(false);
 
         // Default select the latest session date if nothing is selected yet
         if (loaded.length > 0) {
@@ -190,19 +195,33 @@ export default function ActivityPage() {
           }
         }
       })
-      .catch((err) => console.error('Failed to load sessions:', err))
+      .catch((err) => {
+        console.error('Failed to load sessions:', err);
+        setSessionsFailed(true);
+      })
       .finally(() => setLoading(false));
 
-  // Purchases are only needed for orders that still need a receipt (rejected or never sent).
+  // Purchases are only needed for orders whose receipt the customer can act on.
   const loadPurchases = () =>
     fetchApi<Page<ApiPurchase>>('/me/purchases')
-      .then((res) => setPurchases(res.items || []))
-      .catch((err) => console.error('Failed to load purchases:', err));
+      .then((res) => {
+        setPurchases(res.items || []);
+        setPurchasesFailed(false);
+      })
+      .catch((err) => {
+        console.error('Failed to load purchases:', err);
+        setPurchasesFailed(true);
+      });
 
   useEffect(() => {
     loadSessions();
     loadPurchases();
   }, []);
+
+  // A checkout just finished: show the new order (under review) without a reload.
+  useEffect(() => {
+    if (ordersVersion > 0) loadPurchases();
+  }, [ordersVersion]);
 
   useCustomerEventListener('PURCHASE_REJECTED', () => {
     loadPurchases();
@@ -269,7 +288,17 @@ export default function ActivityPage() {
   };
 
   const selectedSessions = selectedDateKey ? sessionsByDate[selectedDateKey] || [] : [];
-  const receiptOrders = useMemo(() => ordersNeedingReceipt(purchases), [purchases]);
+  const orders = useMemo(() => receiptOrders(purchases), [purchases]);
+  const ordersNeedingReceipt = orders.filter((o) => o.status !== 'PENDING_VERIFICATION');
+  const ordersUnderReview = orders.filter((o) => o.status === 'PENDING_VERIFICATION');
+  const onReceiptUploaded = () => {
+    showToast({
+      type: 'success',
+      title: 'Receipt Submitted',
+      message: 'Your receipt is under review. Your purchase will be ready for check-in once payment is verified.',
+    });
+    loadPurchases();
+  };
 
   return (
     <div className="max-w-lg mx-auto px-4 py-6 pb-24">
@@ -284,11 +313,12 @@ export default function ActivityPage() {
           <button
             onClick={() => setLayoutMode('list')}
             className={cn(
-              'flex items-center gap-1.5 px-3 py-1.5 rounded-[9px] text-xs font-medium transition-colors',
+              'flex items-center gap-1.5 px-3 py-1.5 rounded-[9px] text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-fg touch:min-h-11',
               layoutMode === 'list'
                 ? 'bg-accent text-on-accent font-semibold'
-                : 'text-fg-2 hover:text-fg'
+                : 'text-fg-2 hover:text-fg hover:bg-surface-2 active:bg-surface-3'
             )}
+            aria-pressed={layoutMode === 'list'}
             title="List View"
           >
             <List className="w-3.5 h-3.5" />
@@ -297,11 +327,12 @@ export default function ActivityPage() {
           <button
             onClick={() => setLayoutMode('calendar')}
             className={cn(
-              'flex items-center gap-1.5 px-3 py-1.5 rounded-[9px] text-xs font-medium transition-colors',
+              'flex items-center gap-1.5 px-3 py-1.5 rounded-[9px] text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-fg touch:min-h-11',
               layoutMode === 'calendar'
                 ? 'bg-accent text-on-accent font-semibold'
-                : 'text-fg-2 hover:text-fg'
+                : 'text-fg-2 hover:text-fg hover:bg-surface-2 active:bg-surface-3'
             )}
+            aria-pressed={layoutMode === 'calendar'}
             title="Calendar View"
           >
             <CalendarIcon className="w-3.5 h-3.5" />
@@ -310,7 +341,13 @@ export default function ActivityPage() {
         </div>
       </div>
 
-      {receiptOrders.length > 0 && (
+      {purchasesFailed && (
+        <ErrorState compact title="Couldn't check your payments." className="mb-6" onRetry={loadPurchases}>
+          Receipts you need to send won&apos;t show until this loads.
+        </ErrorState>
+      )}
+
+      {ordersNeedingReceipt.length > 0 && (
         <section className="mb-6 space-y-3">
           <div>
             <h2 className="font-display text-sm font-semibold text-fg flex items-center gap-2">
@@ -319,35 +356,51 @@ export default function ActivityPage() {
             </h2>
             <p className="text-xs text-fg-2 mt-1">Upload your bank transfer receipt so we can verify these payments.</p>
           </div>
-          {receiptOrders.map((order) => (
-            <ReceiptUploadCard
-              key={order.key}
-              order={order}
-              onUploaded={() => {
-                showToast({
-                  type: 'success',
-                  title: 'Receipt Submitted',
-                  message: 'Your receipt is under review. Your purchase will be ready for check-in once payment is verified.',
-                });
-                loadPurchases();
-              }}
-            />
+          {ordersNeedingReceipt.map((order) => (
+            <ReceiptUploadCard key={order.key} order={order} onUploaded={onReceiptUploaded} />
+          ))}
+        </section>
+      )}
+
+      {ordersUnderReview.length > 0 && (
+        <section className="mb-6 space-y-3">
+          <h2 className="font-display text-sm font-semibold text-fg flex items-center gap-2">
+            <Clock className="w-4 h-4 text-warning" />
+            Under Review
+          </h2>
+          {ordersUnderReview.map((order) => (
+            <ReceiptUploadCard key={order.key} order={order} onUploaded={onReceiptUploaded} />
           ))}
         </section>
       )}
 
       {loading ? (
-        <div className="flex items-center justify-center py-16">
-          <Loader2 className="w-6 h-6 text-fg-3 animate-spin" />
+        <div className="space-y-3 pl-4 border-l-2 border-line" aria-busy="true">
+          <span className="sr-only">Loading your visits...</span>
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="rounded-2xl border border-line bg-surface p-3.5 flex items-center justify-between">
+              <div className="space-y-2">
+                <Skeleton className="h-4 w-32" />
+                <Skeleton className="h-3 w-40 bg-surface-2" />
+              </div>
+              <Skeleton className="h-[22px] w-14 rounded-full" />
+            </div>
+          ))}
         </div>
+      ) : sessionsFailed ? (
+        <ErrorState
+          title="Couldn't load your visits"
+          onRetry={() => {
+            setLoading(true);
+            loadSessions();
+          }}
+        >
+          Check your connection and try again.
+        </ErrorState>
       ) : sessions.length === 0 ? (
-        <div className="text-center py-12">
-          <span className="flex size-12 items-center justify-center rounded-full bg-surface-2 mx-auto mb-3">
-            <Clock className="w-[22px] h-[22px] text-accent-fg" />
-          </span>
-          <p className="font-display text-base font-semibold text-fg">No sessions yet</p>
-          <p className="text-fg-2 text-sm mt-1">Your workspace visits will appear here once you check in.</p>
-        </div>
+        <EmptyState icon={Clock} title="No sessions yet">
+          Your workspace visits will appear here once you check in.
+        </EmptyState>
       ) : (
         <>
           {/* LIST VIEW */}
@@ -389,7 +442,7 @@ export default function ActivityPage() {
                       </h2>
                       <button
                         onClick={goToToday}
-                        className="text-[11px] px-2 py-0.5 rounded-md bg-surface-2 text-fg-2 hover:text-fg border border-line transition-colors"
+                        className="text-[11px] px-2 py-0.5 rounded-md bg-surface-2 text-fg-2 hover:text-fg hover:bg-surface-3 active:bg-surface-3 border border-line transition-colors touch:min-h-11 touch:px-3"
                       >
                         Today
                       </button>
@@ -397,14 +450,14 @@ export default function ActivityPage() {
                     <div className="flex items-center gap-1">
                       <button
                         onClick={prevMonth}
-                        className="p-1.5 rounded-md text-fg-2 hover:text-fg hover:bg-surface-2 transition-colors"
+                        className="flex size-8 items-center justify-center rounded-md text-fg-2 hover:text-fg hover:bg-surface-2 active:bg-surface-3 transition-colors touch:size-11"
                         aria-label="Previous Month"
                       >
                         <ChevronLeft className="w-4 h-4" />
                       </button>
                       <button
                         onClick={nextMonth}
-                        className="p-1.5 rounded-md text-fg-2 hover:text-fg hover:bg-surface-2 transition-colors"
+                        className="flex size-8 items-center justify-center rounded-md text-fg-2 hover:text-fg hover:bg-surface-2 active:bg-surface-3 transition-colors touch:size-11"
                         aria-label="Next Month"
                       >
                         <ChevronRight className="w-4 h-4" />
@@ -425,7 +478,7 @@ export default function ActivityPage() {
                   <div className="grid grid-cols-7 gap-1.5">
                     {/* Empty cells before month start */}
                     {Array.from({ length: firstDayOfWeek }).map((_, i) => (
-                      <div key={`empty-${i}`} className="h-10 rounded-lg" />
+                      <div key={`empty-${i}`} className="h-10 rounded-lg touch:h-11" />
                     ))}
 
                     {/* Day number buttons */}
@@ -443,10 +496,12 @@ export default function ActivityPage() {
                         <div key={dateKey} className="relative">
                           <button
                             onClick={() => setSelectedDateKey(dateKey)}
+                            aria-pressed={isSelected}
+                            aria-label={`${format(new Date(year, month, dayNum), 'EEEE, MMMM d')}${hasSessions ? `, ${daySessions.length} ${daySessions.length === 1 ? 'session' : 'sessions'}` : ''}`}
                             onMouseEnter={() => setHoveredDateKey(dateKey)}
                             onMouseLeave={() => setHoveredDateKey(null)}
                             className={cn(
-                              'w-full h-10 rounded-lg text-xs font-medium flex flex-col items-center justify-center relative transition-all',
+                              'w-full h-10 rounded-lg text-xs font-medium flex flex-col items-center justify-center relative transition-all touch:h-11 active:scale-95',
                               // Base styling
                               hasSessions
                                 ? 'border border-accent-fg/40 bg-accent-soft text-accent-fg font-bold hover:border-accent-fg'

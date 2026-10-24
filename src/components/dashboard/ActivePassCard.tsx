@@ -15,7 +15,15 @@ export interface ActivePassCardProps {
   durationUnit?: string;
   isHourly?: boolean;
   durationValue?: number;
+  /** active: in use; ready: verified but not checked in yet; ending: one day or less left. */
+  status?: 'active' | 'ready' | 'ending';
 }
+
+const STATUS_BADGE = {
+  active: { label: 'Active', variant: 'success' },
+  ready: { label: 'Not started', variant: 'default' },
+  ending: { label: 'Ending soon', variant: 'warning' },
+} as const;
 
 export const ActivePassCard = ({
   planTitle = 'Active Pass',
@@ -26,6 +34,7 @@ export const ActivePassCard = ({
   durationUnit = 'DAYS',
   isHourly = false,
   durationValue,
+  status = 'active',
 }: ActivePassCardProps) => {
   const [isExpanded, setIsExpanded] = useState(false);
 
@@ -73,8 +82,8 @@ export const ActivePassCard = ({
         <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-fg-3">
           Active Pass
         </span>
-        <Badge variant="success">
-          Active
+        <Badge variant={STATUS_BADGE[status].variant}>
+          {STATUS_BADGE[status].label}
         </Badge>
       </div>
 
@@ -84,9 +93,21 @@ export const ActivePassCard = ({
         {/* Card Header & Main Line */}
         <div
           onClick={() => isMultiDay && setIsExpanded(!isExpanded)}
+          {...(isMultiDay && {
+            role: 'button',
+            tabIndex: 0,
+            'aria-expanded': isExpanded,
+            'aria-label': `${planTitle}: ${isExpanded ? 'hide' : 'show'} days used`,
+            onKeyDown: (e: React.KeyboardEvent) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setIsExpanded(!isExpanded);
+              }
+            },
+          })}
           className={cn(
             'p-4 sm:p-5 flex items-center justify-between gap-3 select-none',
-            isMultiDay && 'cursor-pointer'
+            isMultiDay && 'cursor-pointer transition-colors hover:bg-surface-2/60 active:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-fg'
           )}
         >
           {/* Left: Title, days remaining, subtle note */}

@@ -1,16 +1,21 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import { useEffect, useRef, useState } from 'react';
+import { motion } from 'motion/react';
 import { useCart } from '@/context/CartContext';
 import { useAuth } from '@/context/AuthContext';
 import { errorMessage, formatKobo } from '@/lib/helpers';
-import { fetchApi } from '@/lib/api';
-import { formatFileSize, RECEIPT_ACCEPT, receiptFileError } from '@/lib/receipts';
-import { X, Plus, Minus, Monitor, Laptop, Package, Copy, Check, CheckCircle, ArrowLeft, ShoppingCart, QrCode, Upload, Loader2, type LucideIcon } from 'lucide-react';
+import { fetchApi, postFormWithProgress } from '@/lib/api';
+import { useOnline } from '@/lib/device';
+import { asReceiptFile, formatFileSize, RECEIPT_ACCEPT, RECEIPT_LIMITS, receiptFileError } from '@/lib/receipts';
+import { cn } from '@/lib/utils';
+import { X, Plus, Minus, Monitor, Laptop, Package, Copy, Check, CheckCircle, ArrowLeft, ShoppingCart, QrCode, Upload, Loader2, Crown, type LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import type { ApiPlan, Page } from '@/types/api';
+import { ResponsiveSheet } from '@/components/ui/sheet';
+import { ErrorState, ProgressBar, Skeleton } from '@/components/ui/state';
+import { VipBadge } from '@/components/ui/vip';
+import type { ApiPlan, BusinessInfo, Page } from '@/types/api';
 
 const ADDON_ICONS: Record<string, LucideIcon> = { monitor: Monitor, laptop: Laptop };
 
@@ -37,6 +42,25 @@ interface PurchaseResult {
   plan: { title: string };
 }
 
+/** Square icon button that grows to a 44px target on touch screens. */
+const iconButton =
+  'flex size-9 shrink-0 items-center justify-center rounded-full bg-surface-2 text-fg-2 transition-colors hover:bg-surface-3 hover:text-fg active:bg-surface-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-fg touch:size-11';
+
+const stepperButton =
+  'flex size-7 items-center justify-center rounded-md text-fg-2 transition-colors hover:bg-surface-3 hover:text-fg active:bg-surface-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-fg touch:size-11';
+
+/** A short burst from the success tick, in Megatron's colours. Skipped when the device asks for reduced motion. */
+function celebrate(from: HTMLElement | null) {
+  const rect = from?.getBoundingClientRect();
+  const origin = rect
+    ? { x: (rect.left + rect.width / 2) / window.innerWidth, y: (rect.top + rect.height / 2) / window.innerHeight }
+    : { x: 0.5, y: 0.4 };
+  return import('canvas-confetti').then(({ default: confetti }) => {
+    const base = { origin, zIndex: 200, disableForReducedMotion: true, colors: ['#aaff7e', '#1f7a35', '#f3ffeb', '#f5c56b'], scalar: 0.9 };
+    confetti({ ...base, particleCount: 70, spread: 70, startVelocity: 36, ticks: 160 });
+    setTimeout(() => confetti({ ...base, particleCount: 40, spread: 110, startVelocity: 24, ticks: 140 }), 220);
+  });
+}
 
 export function CartDrawer() {
   const { user } = useAuth();
@@ -49,33 +73,57 @@ export function CartDrawer() {
     addItem,
     viewState,
     setViewState,
-    resetCheckout
+    resetCheckout,
+    notifyOrderPlaced,
   } = useCart();
+  const online = useOnline();
 
   const [copiedField, setCopiedField] = useState<string | null>(null);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isPreparing, setIsPreparing] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
+  const [checkingFile, setCheckingFile] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [addOns, setAddOns] = useState<AddOn[] | null>(null);
+  const [addOnsFailed, setAddOnsFailed] = useState(false);
+  const successIconRef = useRef<HTMLDivElement>(null);
+  const isSubmitting = uploadProgress !== null;
 
   // Checkout state (only saved to DB on Finish)
   const [checkoutReference, setCheckoutReference] = useState('');
+  // One key per checkout, so retrying after a dropped connection can't create a second order.
+  const [idempotencyKey, setIdempotencyKey] = useState('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [purchases, setPurchases] = useState<PurchaseResult[]>([]);
   const [paymentInstructions, setPaymentInstructions] = useState<PaymentInstructions | null>(null);
 
   // Add-ons are plans in the catalog, so they carry real ids and prices and are paid for in the same order.
-  useEffect(() => {
-    if (!isDrawerOpen || addOns) return;
+  const loadAddOns = () =>
     fetchApi<Page<ApiPlan>>('/plans')
-      .then((res) =>
+      .then((res) => {
         setAddOns(
           (res.items || [])
             .filter((p) => p.type === 'ADDON' || p.title?.toLowerCase().includes('add-on'))
             .map((p) => ({ id: p.id, name: p.title, priceKobo: p.priceKobo, icon: ADDON_ICONS[p.icon ?? ''] ?? Package })),
-        ),
-      )
-      .catch((err) => console.error('Failed to load add-ons', err));
-  }, [isDrawerOpen, addOns]);
+        );
+        setAddOnsFailed(false);
+      })
+      .catch((err) => {
+        console.error('Failed to load add-ons', err);
+        setAddOnsFailed(true);
+      });
+
+  useEffect(() => {
+    if (!isDrawerOpen || addOns || addOnsFailed) return;
+    loadAddOns();
+  }, [isDrawerOpen, addOns, addOnsFailed]);
+
+  // A purchase is done: a short celebration from the success tick.
+  useEffect(() => {
+    if (!isDrawerOpen || viewState !== 'success') return;
+    celebrate(successIconRef.current).catch(() => {});
+  }, [isDrawerOpen, viewState]);
+
+  const closeDrawer = () => setIsDrawerOpen(false);
 
   // Step 1: Open checkout payment screen locally WITHOUT saving to backend yet
   const handleProceedToCheckout = async () => {
@@ -86,27 +134,33 @@ export function CartDrawer() {
       return;
     }
 
-    const ref = `MGT-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
-    setCheckoutReference(ref);
-
+    setIsPreparing(true);
     let bankName = process.env.NEXT_PUBLIC_BANK_NAME || 'Bank Transfer';
     let accountName = process.env.NEXT_PUBLIC_BANK_ACCOUNT_NAME || 'Megatron Workstation';
     let accountNumber = process.env.NEXT_PUBLIC_BANK_ACCOUNT_NUMBER || '';
 
     try {
-      const res = await fetch('/api/v1/info');
-      if (res.ok) {
-        const info = await res.json();
-        if (info.paymentDestination) {
-          bankName = info.paymentDestination.bankName || bankName;
-          accountName = info.paymentDestination.accountName || accountName;
-          accountNumber = info.paymentDestination.accountNumber || accountNumber;
-        }
+      const info = await fetchApi<BusinessInfo>('/info');
+      if (info.paymentDestination) {
+        bankName = info.paymentDestination.bankName || bankName;
+        accountName = info.paymentDestination.accountName || accountName;
+        accountNumber = info.paymentDestination.accountNumber || accountNumber;
       }
     } catch {
       // fallback to env defaults
+    } finally {
+      setIsPreparing(false);
     }
 
+    // Never ask for a transfer without an account to send it to.
+    if (!accountNumber) {
+      setError("Couldn't load the bank details. Check your connection and try again.");
+      return;
+    }
+
+    const ref = `MGT-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
+    setCheckoutReference(ref);
+    setIdempotencyKey(crypto.randomUUID());
     setPaymentInstructions({
       bankName,
       accountName,
@@ -120,8 +174,11 @@ export function CartDrawer() {
   };
 
   // Step 2: Customer selects receipt file (does not submit yet)
-  const handleFileChosen = (file: File) => {
-    const problem = receiptFileError(file);
+  const handleFileChosen = async (file: File) => {
+    setCheckingFile(true);
+    setError(null);
+    const problem = await receiptFileError(file);
+    setCheckingFile(false);
     setError(problem);
     setSelectedFile(problem ? null : file);
   };
@@ -133,38 +190,33 @@ export function CartDrawer() {
       return;
     }
 
-    setIsSubmitting(true);
+    setUploadProgress(0);
     setError(null);
     try {
       // Passes and add-ons are all plans: every item in the cart is part of the order.
       const orderItems = items.filter((i) => i.type === 'plan' || i.type === 'misc');
       const formData = new FormData();
-      formData.append('receipt', selectedFile);
+      formData.append('receipt', asReceiptFile(selectedFile));
       formData.append(
         'items',
         JSON.stringify(orderItems.map((i) => ({ planId: i.id, quantity: i.quantity }))),
       );
       formData.append('paymentReference', checkoutReference);
 
-      const res = await fetchApi<{
+      const res = await postFormWithProgress<{
         paymentReference: string;
         totalAmountKobo: number;
         paymentInstructions: PaymentInstructions;
         purchases: PurchaseResult[];
-      }>('/purchases/checkout', {
-        method: 'POST',
-        headers: {
-          'Idempotency-Key': crypto.randomUUID(),
-        },
-        body: formData,
-      });
+      }>('/purchases/checkout', formData, setUploadProgress, { 'Idempotency-Key': idempotencyKey });
 
       setPurchases(res.purchases || []);
       setViewState('success');
+      notifyOrderPlaced();
     } catch (err) {
       setError(errorMessage(err, 'Failed to complete order. Please try again.'));
     } finally {
-      setIsSubmitting(false);
+      setUploadProgress(null);
     }
   };
 
@@ -174,12 +226,16 @@ export function CartDrawer() {
     setTimeout(() => setCopiedField(null), 2000);
   };
 
+  const chooseReceipt = () => document.getElementById('order-receipt-input')?.click();
+  const footer = 'p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] border-t border-line bg-surface shrink-0';
+
   const renderContent = () => {
         if (viewState === 'success') {
       return (
-        <div className="flex flex-col flex-1 overflow-hidden">
+        <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
           <div className="px-6 py-8 flex flex-col items-center text-center pb-6 shrink-0">
             <motion.div
+              ref={successIconRef}
               initial={{ scale: 0 }}
               animate={{ scale: 1 }}
               transition={{ type: "spring", bounce: 0.5 }}
@@ -193,7 +249,7 @@ export function CartDrawer() {
             </p>
           </div>
 
-          <div className="flex-1 overflow-y-auto px-6 pb-6 space-y-3">
+          <div className="flex-1 overflow-y-auto overscroll-contain px-6 pb-6 space-y-3">
              {purchases.map((p) => (
                 <motion.div
                   initial={{ opacity: 0, x: -20 }}
@@ -214,7 +270,7 @@ export function CartDrawer() {
              ))}
           </div>
 
-          <div className="p-6 border-t border-line bg-surface shrink-0">
+          <div className={footer}>
             <Button
               variant="secondary"
               size="lg"
@@ -240,7 +296,7 @@ export function CartDrawer() {
       const pi = paymentInstructions;
 
       return (
-        <div className="flex flex-col flex-1 overflow-hidden">
+        <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
           <div className="px-6 pb-4 flex items-center gap-3 border-b border-line shrink-0">
             <button
               onClick={() => {
@@ -248,15 +304,16 @@ export function CartDrawer() {
                 setSelectedFile(null);
                 setError(null);
               }}
+              disabled={isSubmitting}
               aria-label="Back to cart"
-              className="p-2 -ml-2 text-fg-2 hover:text-fg bg-surface-2 hover:bg-surface-3 rounded-full transition-colors"
+              className={cn(iconButton, '-ml-1 disabled:opacity-45')}
             >
               <ArrowLeft className="w-4 h-4" />
             </button>
             <h2 className="font-display text-xl font-semibold text-fg">Payment</h2>
           </div>
 
-          <div className="overflow-y-auto flex-1 px-6 py-4 space-y-6">
+          <div className="overflow-y-auto overscroll-contain flex-1 px-6 py-4 space-y-6">
             {/* Order Summary */}
             <section>
               <h3 className="font-display text-sm font-semibold text-fg mb-3">Order Summary</h3>
@@ -265,6 +322,7 @@ export function CartDrawer() {
                   {items.map((item) => (
                     <div key={item.id} className="flex justify-between items-center gap-3 text-sm">
                       <div className="flex items-center gap-2 min-w-0">
+                        {item.premium && <Crown className="w-3.5 h-3.5 shrink-0 text-warning" aria-label="VIP" />}
                         <span className="text-fg-2 truncate">{item.name}</span>
                         <span className="text-xs text-fg-2 bg-surface-3 px-1.5 py-0.5 rounded-md">x{item.quantity}</span>
                       </div>
@@ -302,11 +360,11 @@ export function CartDrawer() {
                           <Button
                             size="sm"
                             variant="outline"
-                            aria-label="Copy account number"
-                            className="h-7 px-2"
+                            aria-label={copiedField === 'account' ? 'Account number copied' : 'Copy account number'}
+                            className="h-8 w-8 px-0 touch:h-11 touch:w-11"
                             onClick={() => handleCopy('account', pi.accountNumber)}
                           >
-                            {copiedField === 'account' ? <Check className="!size-3 text-success" /> : <Copy className="!size-3" />}
+                            {copiedField === 'account' ? <Check className="!size-3.5 text-success" /> : <Copy className="!size-3.5" />}
                           </Button>
                         </div>
                       </div>
@@ -321,11 +379,11 @@ export function CartDrawer() {
                           <Button
                             size="sm"
                             variant="outline"
-                            aria-label="Copy payment reference"
-                            className="h-7 px-2"
+                            aria-label={copiedField === 'reference' ? 'Payment reference copied' : 'Copy payment reference'}
+                            className="h-8 w-8 px-0 touch:h-11 touch:w-11"
                             onClick={() => handleCopy('reference', pi.paymentReference)}
                           >
-                            {copiedField === 'reference' ? <Check className="!size-3 text-success" /> : <Copy className="!size-3" />}
+                            {copiedField === 'reference' ? <Check className="!size-3.5 text-success" /> : <Copy className="!size-3.5" />}
                           </Button>
                         </div>
                       </div>
@@ -354,67 +412,72 @@ export function CartDrawer() {
               />
 
               {selectedFile ? (
-                <div className="bg-surface border border-line rounded-xl p-4 flex items-center justify-between">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-10 h-10 rounded-lg bg-success-soft flex items-center justify-center text-success shrink-0">
-                      <CheckCircle className="w-5 h-5" />
+                <div className="bg-surface border border-line rounded-xl p-4 space-y-3">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-10 h-10 rounded-lg bg-success-soft flex items-center justify-center text-success shrink-0">
+                        <CheckCircle className="w-5 h-5" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-fg truncate">{selectedFile.name}</p>
+                        <p className="text-xs text-fg-3">
+                          {formatFileSize(selectedFile.size)} &bull; {isSubmitting ? 'Uploading' : error ? 'Not sent yet' : 'Ready to submit'}
+                        </p>
+                      </div>
                     </div>
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium text-fg truncate">{selectedFile.name}</p>
-                      <p className="text-xs text-fg-3">{formatFileSize(selectedFile.size)} &bull; Ready to submit</p>
-                    </div>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="text-xs px-2.5 shrink-0 ml-2"
+                      onClick={chooseReceipt}
+                      disabled={isSubmitting}
+                    >
+                      Change
+                    </Button>
                   </div>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="text-xs h-8 px-2.5 shrink-0 ml-2"
-                    onClick={() => document.getElementById('order-receipt-input')?.click()}
-                  >
-                    Change
-                  </Button>
+                  {isSubmitting && <ProgressBar value={uploadProgress} label={uploadProgress >= 1 ? 'Creating your order...' : 'Uploading receipt'} />}
                 </div>
               ) : (
-                <div
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => document.getElementById('order-receipt-input')?.click()}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      document.getElementById('order-receipt-input')?.click();
-                    }
-                  }}
-                  className="border border-dashed border-line-strong hover:border-accent-fg/60 bg-surface-2 rounded-xl p-6 text-center cursor-pointer transition-colors group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                <button
+                  type="button"
+                  onClick={chooseReceipt}
+                  disabled={checkingFile}
+                  className="w-full border border-dashed border-line-strong hover:border-accent-fg/60 hover:bg-surface-3/50 active:bg-surface-3 bg-surface-2 rounded-xl p-6 text-center cursor-pointer transition-colors group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-fg"
                 >
                   <div className="w-12 h-12 rounded-full bg-surface border border-line flex items-center justify-center mx-auto mb-3 text-fg-2 group-hover:text-accent-fg transition-colors">
-                    <Upload className="w-5 h-5" />
+                    {checkingFile ? <Loader2 className="w-5 h-5 animate-spin" /> : <Upload className="w-5 h-5" />}
                   </div>
                   <p className="text-sm font-medium text-fg">
-                    Upload Bank Transfer Receipt
+                    {checkingFile ? 'Checking File...' : 'Upload Bank Transfer Receipt'}
                   </p>
                   <p className="text-xs text-fg-3 mt-1">
-                    Click to browse PNG, JPG, or PDF (up to 4 MB)
+                    Click to browse {RECEIPT_LIMITS}
                   </p>
-                </div>
+                </button>
               )}
             </section>
 
             {error && (
-              <p className="text-danger text-sm text-center">{error}</p>
+              <p role="alert" className="text-danger text-sm text-center">{selectedFile ? `Upload failed: ${error}` : error}</p>
             )}
           </div>
 
-          <div className="p-6 border-t border-line bg-surface">
+          <div className={footer}>
+            {!online && (
+              <p className="text-xs text-danger text-center mb-3">You&apos;re offline. Reconnect to finish your order.</p>
+            )}
             <Button
               size="lg"
               onClick={handleFinishOrder}
-              disabled={!selectedFile || isSubmitting}
+              disabled={!selectedFile || isSubmitting || !online}
               className="w-full"
             >
               {isSubmitting ? (
                 <><Loader2 className="animate-spin" /> Submitting Order...</>
+              ) : selectedFile ? (
+                error ? 'Try Again' : 'Finish Order'
               ) : (
-                selectedFile ? 'Finish Order' : 'Upload Receipt to Finish'
+                'Upload Receipt to Finish'
               )}
             </Button>
           </div>
@@ -426,16 +489,16 @@ export function CartDrawer() {
     const planItems = items.filter(i => i.type === 'plan');
     const miscItems = items.filter(i => i.type === 'misc');
     return (
-      <div className="flex flex-col flex-1 overflow-hidden">
+      <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
         <div className="px-6 pb-4 flex justify-between items-center border-b border-line shrink-0">
           <h2 className="font-display text-xl font-semibold text-fg">Your Cart</h2>
-          <button onClick={() => setIsDrawerOpen(false)} aria-label="Close cart" className="p-2 -mr-2 text-fg-2 hover:text-fg bg-surface-2 hover:bg-surface-3 rounded-full transition-colors">
+          <button onClick={closeDrawer} aria-label="Close cart" className={cn(iconButton, '-mr-1')}>
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {items.length === 0 ? (
-          <div className="flex-1 flex flex-col items-center justify-center p-6 text-center space-y-4 min-h-[40vh]">
+          <div className="flex-1 flex flex-col items-center justify-center p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-center space-y-4 min-h-[40vh]">
             <div className="w-16 h-16 bg-surface-2 rounded-full flex items-center justify-center text-accent-fg">
               <ShoppingCart className="w-8 h-8" />
             </div>
@@ -446,28 +509,37 @@ export function CartDrawer() {
             <Button
               variant="secondary"
               className="mt-2"
-              onClick={() => setIsDrawerOpen(false)}
+              onClick={closeDrawer}
             >
               Browse Catalog
             </Button>
           </div>
         ) : (
           <>
-            <div className="overflow-y-auto flex-1 px-6 py-4 space-y-6">
+            <div className="overflow-y-auto overscroll-contain flex-1 px-6 py-4 space-y-6">
               {/* Selected Plans */}
               {planItems.length > 0 && (
                 <div className="space-y-3">
                   <h3 className="text-[11px] font-semibold text-fg-3 uppercase tracking-[0.06em]">Passes &amp; Plans</h3>
                   {planItems.map(item => (
-                    <div key={item.id} className="flex items-center justify-between gap-3 bg-surface p-3 rounded-xl border border-line">
+                    <div
+                      key={item.id}
+                      className={cn(
+                        'flex items-center justify-between gap-3 bg-surface p-3 rounded-xl border border-line',
+                        item.premium && 'vip-surface',
+                      )}
+                    >
                       <div className="min-w-0">
-                        <div className="font-semibold text-fg">{item.name}</div>
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold text-fg">{item.name}</span>
+                          {item.premium && <VipBadge />}
+                        </div>
                         <div className="font-mono text-sm font-semibold text-fg-2">{item.priceKobo === 0 ? 'Custom' : formatKobo(item.priceKobo)}</div>
                       </div>
-                      <div className="flex items-center gap-3 bg-surface-2 rounded-lg border border-line p-1">
-                        <button onClick={() => updateQuantity(item.id, -1)} aria-label={`Remove one ${item.name}`} className="p-1 hover:text-fg text-fg-2"><Minus className="w-4 h-4" /></button>
-                        <span className="w-4 text-center font-mono text-sm font-semibold">{item.quantity}</span>
-                        <button onClick={() => updateQuantity(item.id, 1)} aria-label={`Add one ${item.name}`} className="p-1 hover:text-fg text-fg-2"><Plus className="w-4 h-4" /></button>
+                      <div className="flex items-center gap-1 bg-surface-2 rounded-lg border border-line p-0.5">
+                        <button onClick={() => updateQuantity(item.id, -1)} aria-label={`Remove one ${item.name}`} className={stepperButton}><Minus className="w-4 h-4" /></button>
+                        <span className="w-5 text-center font-mono text-sm font-semibold" aria-live="polite">{item.quantity}</span>
+                        <button onClick={() => updateQuantity(item.id, 1)} aria-label={`Add one ${item.name}`} className={stepperButton}><Plus className="w-4 h-4" /></button>
                       </div>
                     </div>
                   ))}
@@ -477,10 +549,32 @@ export function CartDrawer() {
               {/* Extras/Misc */}
               <div className="space-y-3">
                 <h3 className="text-[11px] font-semibold text-fg-3 uppercase tracking-[0.06em]">Add-Ons &amp; Equipment</h3>
-                {addOns === null ? (
-                  <div className="flex justify-center py-3">
-                    <Loader2 className="w-5 h-5 text-fg-3 animate-spin" />
+                {addOnsFailed ? (
+                  <ErrorState
+                    compact
+                    title="Couldn't load add-ons."
+                    onRetry={() => {
+                      setAddOnsFailed(false);
+                    }}
+                  />
+                ) : addOns === null ? (
+                  <div className="grid grid-cols-2 gap-3" aria-busy="true">
+                    <span className="sr-only">Loading add-ons...</span>
+                    {[0, 1].map((i) => (
+                      <div key={i} className="bg-surface p-3 rounded-xl border border-line space-y-3">
+                        <div className="flex items-start gap-2">
+                          <Skeleton className="size-9 rounded-lg" />
+                          <div className="space-y-2 flex-1">
+                            <Skeleton className="h-3.5 w-full" />
+                            <Skeleton className="h-3 w-12 bg-surface-2" />
+                          </div>
+                        </div>
+                        <Skeleton className="h-9 w-full rounded-[10px] bg-surface-2" />
+                      </div>
+                    ))}
                   </div>
+                ) : addOns.length === 0 ? (
+                  <p className="text-xs text-fg-3">No add-ons are available right now.</p>
                 ) : (
                   <div className="grid grid-cols-2 gap-3">
                     {addOns.map(addOn => (
@@ -515,10 +609,10 @@ export function CartDrawer() {
                         <div className="text-sm text-fg-2 min-w-0 truncate">{item.name}</div>
                         <div className="flex items-center gap-2">
                            <div className="font-mono text-fg text-sm font-semibold">{formatKobo(item.priceKobo * item.quantity)}</div>
-                           <div className="flex items-center gap-2 bg-surface-2 rounded-md border border-line px-1 py-0.5">
-                             <button onClick={() => updateQuantity(item.id, -1)} aria-label={`Remove one ${item.name}`} className="p-0.5 hover:text-fg text-fg-2"><Minus className="w-3 h-3" /></button>
-                             <span className="w-3 text-center font-mono text-xs font-semibold">{item.quantity}</span>
-                             <button onClick={() => updateQuantity(item.id, 1)} aria-label={`Add one ${item.name}`} className="p-0.5 hover:text-fg text-fg-2"><Plus className="w-3 h-3" /></button>
+                           <div className="flex items-center gap-0.5 bg-surface-2 rounded-md border border-line p-0.5">
+                             <button onClick={() => updateQuantity(item.id, -1)} aria-label={`Remove one ${item.name}`} className={stepperButton}><Minus className="w-3 h-3" /></button>
+                             <span className="w-4 text-center font-mono text-xs font-semibold" aria-live="polite">{item.quantity}</span>
+                             <button onClick={() => updateQuantity(item.id, 1)} aria-label={`Add one ${item.name}`} className={stepperButton}><Plus className="w-3 h-3" /></button>
                            </div>
                         </div>
                       </div>
@@ -529,12 +623,12 @@ export function CartDrawer() {
             </div>
 
             {/* Footer Checkout */}
-            <div className="p-6 border-t border-line bg-surface">
+            <div className={footer}>
               <div className="flex justify-between items-center mb-4">
                 <span className="text-fg-2">Total</span>
                 <span className="font-mono text-2xl font-semibold text-fg">{formatKobo(cartTotal)}</span>
               </div>
-              {error && <p className="text-danger text-xs mb-3 text-center">{error}</p>}
+              {error && <p role="alert" className="text-danger text-xs mb-3 text-center">{error}</p>}
               {!user?.profileComplete ? (
                 <div className="space-y-3">
                   <p className="text-xs text-warning text-center">Please complete your profile to checkout.</p>
@@ -551,10 +645,10 @@ export function CartDrawer() {
                 <Button
                   size="lg"
                   onClick={handleProceedToCheckout}
-                  disabled={isSubmitting || planItems.length === 0}
+                  disabled={isPreparing || planItems.length === 0}
                   className="w-full"
                 >
-                  {isSubmitting ? <><Loader2 className="animate-spin" /> Processing...</> : 'Proceed to Checkout'}
+                  {isPreparing ? <><Loader2 className="animate-spin" /> Loading Bank Details...</> : 'Proceed to Checkout'}
                 </Button>
               )}
             </div>
@@ -565,35 +659,14 @@ export function CartDrawer() {
   };
 
   return (
-    <AnimatePresence>
-      {isDrawerOpen && (
-        <>
-          {/* Backdrop */}
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={() => setIsDrawerOpen(false)}
-            className="fixed inset-0 bg-overlay backdrop-blur-sm z-[100]"
-          />
-
-          {/* Drawer */}
-          <motion.div
-            initial={{ y: '100%' }}
-            animate={{ y: 0 }}
-            exit={{ y: '100%' }}
-            transition={{ type: 'spring', damping: 25, stiffness: 200 }}
-            className="fixed inset-x-0 bottom-0 z-[101] bg-surface border-t border-line-strong rounded-t-3xl max-h-[90vh] flex flex-col mx-auto max-w-lg shadow-2xl"
-          >
-            {/* Handle */}
-            <div className="flex justify-center pt-3 pb-2 w-full cursor-pointer" onClick={() => setIsDrawerOpen(false)}>
-              <div className="w-12 h-1.5 bg-surface-3 rounded-full" />
-            </div>
-
-            {renderContent()}
-          </motion.div>
-        </>
-      )}
-    </AnimatePresence>
+    <ResponsiveSheet
+      open={isDrawerOpen}
+      // Closing mid-upload would hide the result of the order, so the sheet stays until it finishes.
+      onClose={isSubmitting ? () => {} : closeDrawer}
+      title={viewState === 'checkout' ? 'Payment' : viewState === 'success' ? 'Order submitted' : 'Your cart'}
+      desktop="side"
+    >
+      {renderContent()}
+    </ResponsiveSheet>
   );
 }
