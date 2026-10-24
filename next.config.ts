@@ -1,9 +1,7 @@
 import type { NextConfig } from "next";
+import { apiBaseUrl } from "./src/lib/api-base";
 
-const API_BASE_URL =
-  process.env.API_URL ||
-  process.env.NEXT_PUBLIC_API_URL ||
-  "http://localhost:4000";
+const API_BASE_URL = apiBaseUrl();
 
 const nextConfig: NextConfig = {
   async rewrites() {

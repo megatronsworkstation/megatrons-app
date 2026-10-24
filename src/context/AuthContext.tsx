@@ -64,7 +64,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 	const loginWithGoogle = async () => {
 		try {
 			const returnUrl = typeof window !== 'undefined' ? `${window.location.origin}/dashboard` : '/dashboard';
-			const res = await fetchApi<{ url: string }>(`/auth/oauth/google/url?intent=LOGIN&returnPath=${encodeURIComponent(returnUrl)}`);
+			// One-time handover (lib/handover.ts): this browser keeps the verifier, the API only gets its challenge.
+			const handover = await fetch("/auth/handover", { method: "POST", credentials: "same-origin" });
+			if (!handover.ok) throw new Error("Could not start sign-in");
+			const { challenge } = (await handover.json()) as { challenge: string };
+			const res = await fetchApi<{ url: string }>(
+				`/auth/oauth/google/url?intent=LOGIN&returnPath=${encodeURIComponent(returnUrl)}&handoverChallenge=${encodeURIComponent(challenge)}`,
+			);
 			if (!res?.url) throw new Error("Sign-in URL missing");
 			window.location.href = res.url;
 		} catch (error) {

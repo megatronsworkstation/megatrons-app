@@ -20,6 +20,8 @@ function signInErrorMessage(errCode: string | null): string {
       return 'Sign-in session expired. Please try again.';
     case 'token_exchange_failed':
       return 'Failed to authenticate with Google. Please try again.';
+    case 'handover_failed':
+      return "That sign-in didn't start in this browser, or it took too long. Sign in again.";
     default:
       return 'Sign-in failed. Please try again.';
   }
