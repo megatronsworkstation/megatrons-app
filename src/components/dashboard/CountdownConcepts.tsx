@@ -1,9 +1,11 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { cn } from '@/lib/utils';
 import { format } from 'date-fns';
-import { Clock, Compass } from 'lucide-react';
+import { Compass } from 'lucide-react';
+import { useNow } from '@/lib/use-now';
+import { Badge } from '@/components/ui/badge';
 
 export type TimerVariant = 'departure-track' | 'dual-stat';
 
@@ -40,57 +42,39 @@ function useCountdownState({
   startTime?: string | null;
   isDaily?: boolean;
 }) {
-  const [timeLeft, setTimeLeft] = useState({ hours: 0, minutes: 0 });
-  const [isExpired, setIsExpired] = useState(false);
-  const [progressPercent, setProgressPercent] = useState(100); // 100% -> 0%
-  const [elapsedPercent, setElapsedPercent] = useState(0);    // 0% -> 100%
+  const now = useNow(1000);
 
-  useEffect(() => {
-    if (!targetTime) {
-      setTimeLeft({ hours: 0, minutes: 0 });
-      setIsExpired(true);
-      setProgressPercent(0);
-      setElapsedPercent(100);
-      return;
+  let timeLeft = { hours: 0, minutes: 0 };
+  let isExpired = true;
+  let progressPercent = 0; // 100% -> 0%
+  let elapsedPercent = 100; // 0% -> 100%
+
+  if (targetTime) {
+    const end = new Date(targetTime).getTime();
+    const diff = end - now;
+
+    // Determine session start time
+    let startMs = startTime ? new Date(startTime).getTime() : 0;
+    if (!startMs || isNaN(startMs) || startMs >= end) {
+      const durationHours = isDaily ? 10 : 4;
+      startMs = end - durationHours * 3600 * 1000;
     }
 
-    const calculate = () => {
-      const now = Date.now();
-      const end = new Date(targetTime).getTime();
-      const diff = end - now;
+    const totalSpan = Math.max(1000, end - startMs);
 
-      // Determine session start time
-      let startMs = startTime ? new Date(startTime).getTime() : 0;
-      if (!startMs || isNaN(startMs) || startMs >= end) {
-        const durationHours = isDaily ? 10 : 4;
-        startMs = end - durationHours * 3600 * 1000;
-      }
+    if (diff > 0) {
+      isExpired = false;
+      const totalSec = Math.floor(diff / 1000);
+      timeLeft = {
+        hours: Math.floor(totalSec / 3600),
+        minutes: Math.floor((totalSec % 3600) / 60),
+      };
 
-      const totalSpan = Math.max(1000, end - startMs);
-
-      if (diff <= 0) {
-        setTimeLeft({ hours: 0, minutes: 0 });
-        setIsExpired(true);
-        setProgressPercent(0);
-        setElapsedPercent(100);
-      } else {
-        setIsExpired(false);
-        const totalSec = Math.floor(diff / 1000);
-        setTimeLeft({
-          hours: Math.floor(totalSec / 3600),
-          minutes: Math.floor((totalSec % 3600) / 60),
-        });
-
-        const remainingRatio = Math.min(1, Math.max(0, diff / totalSpan));
-        setProgressPercent(Math.round(remainingRatio * 100));
-        setElapsedPercent(Math.round((1 - remainingRatio) * 100));
-      }
-    };
-
-    calculate();
-    const interval = setInterval(calculate, 1000);
-    return () => clearInterval(interval);
-  }, [targetTime, startTime, isDaily]);
+      const remainingRatio = Math.min(1, Math.max(0, diff / totalSpan));
+      progressPercent = Math.round(remainingRatio * 100);
+      elapsedPercent = Math.round((1 - remainingRatio) * 100);
+    }
+  }
 
   // Formatted endpoints
   let endTimeFormatted = '—';
@@ -117,10 +101,14 @@ function useCountdownState({
     }
   }
 
+  // The last 30 minutes are "ending soon", like the staff app's closing-soon banner.
+  const phase: 'active' | 'ending' | 'ended' = isExpired ? 'ended' : timeLeft.hours * 60 + timeLeft.minutes < 30 ? 'ending' : 'active';
+
   return {
     hours: timeLeft.hours,
     minutes: timeLeft.minutes,
     isExpired,
+    phase,
     progressPercent,
     elapsedPercent,
     endTimeFormatted,
@@ -140,41 +128,49 @@ export const DepartureTrackTimer = ({
   const {
     hours,
     minutes,
+    phase,
     elapsedPercent,
     endTimeFormatted,
     startTimeFormatted,
   } = useCountdownState({ targetTime, startTime, isDaily });
 
   return (
-    <div className="relative rounded-2xl bg-zinc-900/90 border border-zinc-800 py-3.5 px-4 sm:px-5 shadow-xl backdrop-blur-md">
+    <div className="relative rounded-2xl bg-surface border border-line py-3.5 px-4 sm:px-5">
       {/* Top Header: Plan title & Clear Time Remaining (02h 49m) */}
       <div className="flex items-center justify-between mb-2">
-        <span className="text-xs font-semibold uppercase tracking-wider text-zinc-400 truncate">
+        <span className="text-xs font-semibold uppercase tracking-[0.06em] text-fg-2 truncate">
           {planTitle}
         </span>
-        <div className="font-mono text-sm sm:text-base font-bold text-amber-400 bg-amber-500/10 border border-amber-500/20 px-2.5 py-0.5 rounded-lg">
+        <div
+          className={cn(
+            'font-mono text-sm sm:text-base font-semibold px-2.5 py-0.5 rounded-lg',
+            phase === 'active' && 'text-accent-fg bg-accent-soft',
+            phase === 'ending' && 'text-warning bg-warning-soft',
+            phase === 'ended' && 'text-fg-2 bg-surface-3',
+          )}
+        >
           {formatTimeRemaining(hours, minutes)}{' '}
-          <span className="text-[10px] font-sans font-medium text-amber-400/80 uppercase">
-            Left
+          <span className="text-[10px] font-sans font-medium uppercase">
+            {phase === 'ended' ? 'Ended' : 'Left'}
           </span>
         </div>
       </div>
 
       {/* The Thick Bar Track: solid sculpted bar */}
       <div className="relative mt-2.5 mb-1.5">
-        <div className="w-full h-3.5 sm:h-4 bg-zinc-950 rounded-full border border-zinc-800/80 overflow-hidden shadow-inner p-0.5">
+        <div className="w-full h-3.5 sm:h-4 bg-surface-3 rounded-full overflow-hidden p-0.5">
           <div
-            className="h-full bg-gradient-to-r from-amber-500 via-amber-400 to-amber-500 rounded-full transition-all duration-700 relative overflow-hidden"
+            className={cn('h-full rounded-full transition-all duration-700 relative overflow-hidden', phase === 'ending' ? 'bg-warning' : 'bg-accent')}
             style={{ width: `${Math.max(2, Math.min(100, elapsedPercent))}%` }}
           >
-            <div className="absolute inset-0 w-full h-full animate-shimmer pointer-events-none bg-[linear-gradient(110deg,transparent_0%,rgba(255,255,255,0.3)_50%,transparent_100%)] bg-[length:200%_100%]" />
+            <div className="absolute inset-0 w-full h-full animate-shimmer motion-reduce:hidden pointer-events-none bg-[linear-gradient(110deg,transparent_0%,rgba(255,255,255,0.3)_50%,transparent_100%)] bg-[length:200%_100%]" />
           </div>
         </div>
 
         {/* Start and End landmarks: intuitive start (left) and end (right), no labels */}
-        <div className="flex justify-between items-center text-xs font-mono font-medium text-zinc-400 mt-1.5 px-0.5">
-          <span className="text-zinc-400">{startTimeFormatted}</span>
-          <span className="text-zinc-100 font-bold">{endTimeFormatted}</span>
+        <div className="flex justify-between items-center text-xs font-mono font-medium text-fg-2 mt-1.5 px-0.5">
+          <span className="text-fg-2">{startTimeFormatted}</span>
+          <span className="text-fg font-bold">{endTimeFormatted}</span>
         </div>
       </div>
     </div>
@@ -193,45 +189,53 @@ export const DualStatTimer = ({
   const {
     hours,
     minutes,
+    phase,
     progressPercent,
     endTimeFormatted,
   } = useCountdownState({ targetTime, startTime, isDaily });
 
   return (
-    <div className="relative rounded-xl bg-zinc-900 border border-zinc-800 overflow-hidden shadow-xl">
+    <div className="relative rounded-2xl bg-surface border border-line overflow-hidden">
       {/* 70:30 divide ratio (7 cols vs 3 cols) */}
-      <div className="grid grid-cols-10 divide-x divide-zinc-800">
+      <div className="grid grid-cols-10 divide-x divide-line">
         {/* Left Side (70%): Plan Title & Time Remaining with 'left' tag */}
         <div className="col-span-7 p-4 sm:p-5 flex flex-col justify-center">
-          <span className="text-[10px] sm:text-[11px] font-mono font-bold tracking-widest text-zinc-400 uppercase truncate">
+          <span className="text-[10px] sm:text-[11px] font-mono font-semibold tracking-widest text-fg-2 uppercase truncate">
             {planTitle}
           </span>
           <div className="flex items-center gap-2 mt-1.5">
-            <span className="font-mono text-2xl sm:text-3xl font-black text-white tracking-tight">
+            <span className="font-mono text-2xl sm:text-3xl font-semibold text-fg tracking-tight">
               {formatTimeRemaining(hours, minutes)}
             </span>
-            <span className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-amber-400 bg-amber-500/15 border border-amber-500/30 px-1.5 py-0.5 rounded font-mono">
-              left
+            <span
+              className={cn(
+                'text-[10px] sm:text-xs font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded font-mono',
+                phase === 'active' && 'text-accent-fg bg-accent-soft',
+                phase === 'ending' && 'text-warning bg-warning-soft',
+                phase === 'ended' && 'text-fg-2 bg-surface-3',
+              )}
+            >
+              {phase === 'ended' ? 'ended' : 'left'}
             </span>
           </div>
         </div>
 
         {/* Right Side (30%): TILL Milestone */}
-        <div className="col-span-3 p-4 sm:p-5 flex flex-col justify-center bg-zinc-950/40">
-          <span className="text-[10px] sm:text-[11px] font-mono font-bold tracking-widest text-amber-500/90 uppercase flex items-center gap-1">
-            <Compass className="w-3 h-3 text-amber-500" />
+        <div className="col-span-3 px-3 py-4 sm:p-5 flex flex-col justify-center bg-surface-2">
+          <span className="text-[10px] sm:text-[11px] font-mono font-semibold tracking-widest text-accent-fg uppercase flex items-center gap-1">
+            <Compass className="w-3 h-3 text-accent-fg" />
             TILL
           </span>
-          <div className="font-mono text-lg sm:text-2xl font-black text-zinc-100 tracking-tight mt-1.5">
+          <div className="font-mono text-base sm:text-2xl font-semibold text-fg tracking-tight whitespace-nowrap mt-1.5">
             {endTimeFormatted}
           </div>
         </div>
       </div>
 
       {/* Bottom Border: Slightly bigger status bar (5px) */}
-      <div className="h-[5px] w-full bg-zinc-800/80 overflow-hidden">
+      <div className="h-[5px] w-full bg-surface-3 overflow-hidden">
         <div
-          className="h-full bg-gradient-to-r from-amber-500 to-amber-400 transition-all duration-700"
+          className={cn('h-full transition-all duration-700', phase === 'ending' ? 'bg-warning' : 'bg-accent')}
           style={{ width: `${progressPercent}%` }}
         />
       </div>
@@ -260,6 +264,8 @@ export const SessionCountdown = ({
     return initialVariant;
   });
 
+  const { phase } = useCountdownState({ targetTime, startTime, isDaily });
+
   const handleSelectVariant = (v: TimerVariant) => {
     setVariant(v);
     if (typeof window !== 'undefined') {
@@ -272,19 +278,24 @@ export const SessionCountdown = ({
     <div className="mb-6 space-y-2">
       {/* Inconspicuous, minimal toggle aligned right above the card */}
       <div className="flex items-center justify-between px-1 text-xs">
-        <span className="text-[11px] font-medium text-zinc-500 uppercase tracking-wider">
-          Active Session
+        <span className="flex items-center gap-2">
+          <span className="text-[11px] font-semibold text-fg-3 uppercase tracking-[0.06em]">
+            Active Session
+          </span>
+          {phase === 'ending' && <Badge variant="warning">Ending soon</Badge>}
+          {phase === 'ended' && <Badge variant="secondary">Ended</Badge>}
         </span>
-        <div className="flex items-center bg-zinc-900/80 p-0.5 rounded-lg border border-zinc-800/80">
+        <div className="flex items-center bg-surface p-0.5 rounded-lg border border-line">
           <button
             type="button"
             onClick={() => handleSelectVariant('dual-stat')}
             className={cn(
-              'px-2 py-0.5 text-[10px] font-medium rounded-md transition-colors cursor-pointer',
+              'px-2 py-0.5 text-[10px] font-medium rounded-md transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-fg touch:min-h-11 touch:px-3.5 touch:text-xs',
               variant === 'dual-stat'
-                ? 'bg-zinc-800 text-zinc-100 font-semibold shadow-sm'
-                : 'text-zinc-500 hover:text-zinc-300'
+                ? 'bg-surface-3 text-fg font-semibold shadow-sm'
+                : 'text-fg-3 hover:text-fg active:bg-surface-2'
             )}
+            aria-pressed={variant === 'dual-stat'}
           >
             Dual
           </button>
@@ -292,11 +303,12 @@ export const SessionCountdown = ({
             type="button"
             onClick={() => handleSelectVariant('departure-track')}
             className={cn(
-              'px-2 py-0.5 text-[10px] font-medium rounded-md transition-colors cursor-pointer',
+              'px-2 py-0.5 text-[10px] font-medium rounded-md transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-fg touch:min-h-11 touch:px-3.5 touch:text-xs',
               variant === 'departure-track'
-                ? 'bg-zinc-800 text-zinc-100 font-semibold shadow-sm'
-                : 'text-zinc-500 hover:text-zinc-300'
+                ? 'bg-surface-3 text-fg font-semibold shadow-sm'
+                : 'text-fg-3 hover:text-fg active:bg-surface-2'
             )}
+            aria-pressed={variant === 'departure-track'}
           >
             Track
           </button>

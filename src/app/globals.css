@@ -1,59 +1,239 @@
 @import "tailwindcss";
 
-:root {
-  --background: #09090b;
-  --foreground: #fafafa;
-  --card: #18181b;
-  --card-foreground: #fafafa;
-  --primary: #f59e0b;
-  --primary-foreground: #09090b;
-  --secondary: #27272a;
-  --secondary-foreground: #fafafa;
-  --muted: #27272a;
-  --muted-foreground: #a1a1aa;
-  --accent: #f59e0b;
-  --accent-foreground: #09090b;
-  --destructive: #ef4444;
-  --border: #27272a;
-  --ring: #f59e0b;
+/* Input-type variants: touch screens get bigger tap targets, not just narrow screens. */
+@custom-variant touch (@media (pointer: coarse));
+@custom-variant fine (@media (pointer: fine));
+
+/*
+ * Theme tokens, shared with the staff app (megatrons-admin-app).
+ * Light is the default; Dark and Brand (Megatron's deep green) are chosen per device.
+ */
+:root,
+[data-theme='light'] {
+  color-scheme: light;
+  --bg: #f5f8f2;
+  --surface: #ffffff;
+  --surface-2: #eef4ea;
+  --surface-3: #e1ebdc;
+  --line: #dce6d5;
+  --line-strong: #c3d2ba;
+  --fg: #001e12;
+  --fg-2: #3b5245;
+  --fg-3: #6a7f71;
+  --accent: #aaff7e;
+  --on-accent: #001e12;
+  --accent-fg: #1f7a35;
+  --accent-soft: #e8ffd8;
+  --success: #1f7a35;
+  --success-soft: #e8ffd8;
+  --warning: #b45309;
+  --warning-soft: #fff1e0;
+  --danger: #b91c1c;
+  --danger-soft: #fdecec;
+  --danger-solid: #dc2626;
+  --info: #1d4ed8;
+  --info-soft: #e8f0ff;
+  --overlay: #001e1259;
+  --vip-from: #001e12;
+  --vip-to: #0b4a2c;
+  --vip-line: #c9a14a99;
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #0a0b0a;
+  --surface: #121412;
+  --surface-2: #1a1c1a;
+  --surface-3: #252825;
+  --line: #222522;
+  --line-strong: #323632;
+  --fg: #f2f4f0;
+  --fg-2: #a3a9a1;
+  --fg-3: #737a71;
+  --accent: #aaff7e;
+  --on-accent: #001e12;
+  --accent-fg: #aaff7e;
+  --accent-soft: #aaff7e17;
+  --success: #aaff7e;
+  --success-soft: #aaff7e17;
+  --warning: #ffb86b;
+  --warning-soft: #ffb86b1a;
+  --danger: #ff8a80;
+  --danger-soft: #ff8a801a;
+  --danger-solid: #e5484d;
+  --info: #8ccbff;
+  --info-soft: #8ccbff1a;
+  --overlay: #000000b3;
+  --vip-from: #10251a;
+  --vip-to: #1d4a2f;
+  --vip-line: #f5c56b66;
+}
+
+/* Brand: Megatron's Workstation greens and lime, from megatronsworkstation.com */
+[data-theme='brand'] {
+  color-scheme: dark;
+  --bg: #00140c;
+  --surface: #001e12;
+  --surface-2: #002b1a;
+  --surface-3: #063a25;
+  --line: #0b3624;
+  --line-strong: #15503a;
+  --fg: #f3ffeb;
+  --fg-2: #b2c8b6;
+  --fg-3: #7a9483;
+  --accent: #aaff7e;
+  --on-accent: #001e12;
+  --accent-fg: #aaff7e;
+  --accent-soft: #aaff7e1c;
+  --success: #aaff7e;
+  --success-soft: #aaff7e1c;
+  --warning: #ffb86b;
+  --warning-soft: #ffb86b1f;
+  --danger: #ff8a80;
+  --danger-soft: #ff8a801f;
+  --danger-solid: #e5484d;
+  --info: #8ccbff;
+  --info-soft: #8ccbff1f;
+  --overlay: #000a06b3;
+  --vip-from: #063a25;
+  --vip-to: #0f5c38;
+  --vip-line: #f5c56b80;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-fg: var(--fg);
+  --color-fg-2: var(--fg-2);
+  --color-fg-3: var(--fg-3);
+  --color-accent: var(--accent);
+  --color-on-accent: var(--on-accent);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-soft: var(--accent-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-solid: var(--danger-solid);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-overlay: var(--overlay);
+  --color-vip-gold: #f5c56b;
+
+  --animate-fade-in: fade-in 160ms ease-out;
+
+  --font-sans: var(--font-outfit), system-ui, sans-serif;
+  --font-display: var(--font-space-grotesk), var(--font-outfit), system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
 }
 
-* {
-  box-sizing: border-box;
-  -webkit-tap-highlight-color: transparent;
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button,
+  [role='button'],
+  a {
+    touch-action: manipulation;
+  }
+
+  /* Keyboard focus everywhere; components with their own ring set outline-none. */
+  :focus-visible {
+    outline: 2px solid var(--accent-fg);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: var(--accent);
+    color: var(--on-accent);
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-strong) transparent;
+  }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-sans, Arial, Helvetica, sans-serif);
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+@keyframes fade-in {
+  from { opacity: 0; }
 }
 
-/* Scrollbar styling */
-::-webkit-scrollbar {
-  width: 6px;
+/*
+ * VIP plans: a deep green card with a gold edge, a soft gold glow and a slow sheen.
+ * Inside it the theme tokens are re-pointed, so text, lines and chips read well on the dark card
+ * in Light, Dark and Brand alike.
+ */
+.vip-surface {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  color-scheme: dark;
+  background: linear-gradient(140deg, var(--vip-from), var(--vip-to));
+  border-color: var(--vip-line) !important;
+  --fg: #f3ffeb;
+  --fg-2: #c3d8c8;
+  --fg-3: #8fab98;
+  --line: #ffffff1f;
+  --line-strong: #ffffff38;
+  --surface: #ffffff0a;
+  --surface-2: #ffffff12;
+  --surface-3: #ffffff1f;
+  --accent-fg: #aaff7e;
+  --accent-soft: #aaff7e1f;
+  --success: #aaff7e;
+  --success-soft: #aaff7e1f;
+  color: var(--fg);
 }
 
-::-webkit-scrollbar-track {
-  background: transparent;
+.vip-surface::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: -60%;
+  right: -30%;
+  width: 70%;
+  aspect-ratio: 1;
+  border-radius: 9999px;
+  background: radial-gradient(circle, #f5c56b38, transparent 65%);
+  pointer-events: none;
 }
 
-::-webkit-scrollbar-thumb {
-  background: #3f3f46;
-  border-radius: 3px;
+.vip-surface::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 35%, #ffffff14 46%, #f5c56b2e 50%, #ffffff14 54%, transparent 65%);
+  transform: translateX(-100%);
+  animation: vip-sheen 7s ease-in-out infinite;
+  pointer-events: none;
 }
 
-::-webkit-scrollbar-thumb:hover {
-  background: #52525b;
+@keyframes vip-sheen {
+  0%, 15% { transform: translateX(-100%); }
+  55%, 100% { transform: translateX(100%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vip-surface::before {
+    display: none;
+  }
 }
 
 /* Pulsing animation for countdown warnings */
@@ -75,15 +255,6 @@ body {
   animation: shimmer 2.8s infinite linear;
 }
 
-@keyframes breath {
-  0%, 100% { opacity: 0.85; filter: drop-shadow(0 0 4px rgba(245, 158, 11, 0.4)); }
-  50% { opacity: 1; filter: drop-shadow(0 0 12px rgba(245, 158, 11, 0.8)); }
-}
-
-.animate-breath {
-  animation: breath 2s ease-in-out infinite;
-}
-
 @keyframes tick-subtle {
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(-1.5px); }
@@ -91,4 +262,13 @@ body {
 
 .animate-tick {
   animation: tick-subtle 1s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }

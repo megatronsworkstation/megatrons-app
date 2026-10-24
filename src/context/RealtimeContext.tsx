@@ -1,11 +1,13 @@
 'use client';
 
-import React, { createContext, useContext, useEffect, useRef, useState, useCallback } from 'react';
+import React, { createContext, useContext, useEffect, useEffectEvent, useRef, useState, useCallback } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { RealtimeToastContainer, type ToastMessage } from '@/components/ui/realtime-toast';
-import { supabase, isSupabaseConfigured } from '@/lib/supabase';
+import { closeRealtime, getRealtimeClient, getRealtimeToken, isSupabaseConfigured } from '@/lib/supabase';
+import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
+import type { RealtimeEvent } from '@/types/api';
 
-type EventCallback = (event: any) => void;
+type EventCallback = (event: RealtimeEvent) => void;
 
 interface RealtimeContextType {
   isConnected: boolean;
@@ -51,13 +53,17 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  useEffect(() => {
-    if (!user || !isSupabaseConfigured) {
-      setIsConnected(false);
-      return;
-    }
+  const userId = user?.id;
 
-    const handleIncomingEvent = (type: string, data: any) => {
+  // Signed out (or a different account next): drop the channel, the socket and the token.
+  useEffect(() => {
+    if (!userId) closeRealtime();
+  }, [userId]);
+
+  useEffect(() => {
+    if (!userId || !isSupabaseConfigured) return;
+
+    const handleIncomingEvent = (type: string, data: RealtimeEvent) => {
       // 1. Automated notifications
       if (type === 'PURCHASE_VERIFIED') {
         showToast({
@@ -110,36 +116,52 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
       'SESSION_EXPIRED',
     ];
 
-    // Connect directly to Supabase Realtime WebSocket cluster (Zero load / timeout on Vercel)
-    const channelTopic = `customer:${user.id}`;
-    const channel = supabase.channel(channelTopic, {
-      config: { broadcast: { ack: false } },
-    });
+    // Connect directly to Supabase Realtime WebSocket cluster (Zero load / timeout on Vercel).
+    // The channel is private: it needs this customer's token from the API. Without one (the API isn't
+    // set up for it, signed out, offline) there's no subscription and screens refresh as they load.
+    const channelTopic = `customer:${userId}`;
+    let supabase: SupabaseClient | null = null;
+    let channel: RealtimeChannel | null = null;
+    let cancelled = false;
 
-    eventTypes.forEach((type) => {
-      channel.on('broadcast', { event: type }, ({ payload }) => {
-        console.log(`[CustomerRealtime] ⚡ Event received [${type}]:`, payload);
-        handleIncomingEvent(type, payload);
+    getRealtimeToken().then((token) => {
+      if (cancelled) return;
+      if (!token) {
+        console.warn('[CustomerRealtime] No Realtime token from the API; live updates are off.');
+        return;
+      }
+      supabase = getRealtimeClient();
+      channel = supabase.channel(channelTopic, {
+        config: { private: true, broadcast: { ack: false } },
+      });
+
+      eventTypes.forEach((type) => {
+        channel!.on('broadcast', { event: type }, ({ payload }) => {
+          console.log(`[CustomerRealtime] ⚡ Event received [${type}]:`, payload);
+          handleIncomingEvent(type, payload);
+        });
+      });
+
+      channel.subscribe((status, err) => {
+        console.log(`[CustomerRealtime] 📡 Channel "${channelTopic}" status:`, status, err || '');
+        if (status === 'SUBSCRIBED') {
+          setIsConnected(true);
+        } else if (status === 'CLOSED' || status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          setIsConnected(false);
+        }
       });
     });
 
-    channel.subscribe((status, err) => {
-      console.log(`[CustomerRealtime] 📡 Channel "${channelTopic}" status:`, status, err || '');
-      if (status === 'SUBSCRIBED') {
-        setIsConnected(true);
-      } else if (status === 'CLOSED' || status === 'CHANNEL_ERROR') {
-        setIsConnected(false);
-      }
-    });
-
     return () => {
-      supabase.removeChannel(channel);
+      cancelled = true;
+      // The client this channel was made on (sign-out may already have replaced it).
+      if (supabase && channel) supabase.removeChannel(channel);
       setIsConnected(false);
     };
-  }, [user, showToast]);
+  }, [userId, showToast]);
 
   return (
-    <RealtimeContext.Provider value={{ isConnected, showToast, subscribe }}>
+    <RealtimeContext.Provider value={{ isConnected: isConnected && !!user && isSupabaseConfigured, showToast, subscribe }}>
       {children}
       <RealtimeToastContainer toasts={toasts} onDismiss={dismissToast} />
     </RealtimeContext.Provider>
@@ -160,12 +182,11 @@ export function useRealtime() {
  */
 export function useCustomerEventListener(eventType: string, callback: EventCallback) {
   const { subscribe } = useRealtime();
-  const callbackRef = useRef(callback);
-  callbackRef.current = callback;
+  const onEvent = useEffectEvent(callback);
 
   useEffect(() => {
     const unsub = subscribe(eventType, (data) => {
-      callbackRef.current(data);
+      onEvent(data);
     });
     return unsub;
   }, [eventType, subscribe]);

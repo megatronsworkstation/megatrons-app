@@ -8,6 +8,10 @@ export interface CartItem {
   priceKobo: number;
   quantity: number;
   type: 'plan' | 'misc';
+  /** VIP plans get the premium card style in the cart. */
+  premium?: boolean;
+  /** The plan's icon name (see planIconName). */
+  icon?: string;
 }
 
 export type CartViewState = 'cart' | 'checkout' | 'success';
@@ -24,6 +28,9 @@ interface CartContextType {
   viewState: CartViewState;
   setViewState: (state: CartViewState) => void;
   resetCheckout: () => void;
+  /** Goes up each time an order is placed, so screens showing orders can reload. */
+  ordersVersion: number;
+  notifyOrderPlaced: () => void;
 }
 
 const CartContext = createContext<CartContextType | undefined>(undefined);
@@ -32,6 +39,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const [items, setItems] = useState<CartItem[]>([]);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [viewState, setViewState] = useState<CartViewState>('cart');
+  const [ordersVersion, setOrdersVersion] = useState(0);
 
   const addItem = (item: Omit<CartItem, 'quantity'>) => {
     setItems((prev) => {
@@ -65,6 +73,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
   const clearCart = () => setItems([]);
 
+  const notifyOrderPlaced = () => setOrdersVersion((v) => v + 1);
+
   const resetCheckout = () => {
     setItems([]);
     setViewState('cart');
@@ -89,6 +99,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         viewState,
         setViewState,
         resetCheckout,
+        ordersVersion,
+        notifyOrderPlaced,
       }}
     >
       {children}
