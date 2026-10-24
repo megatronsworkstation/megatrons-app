@@ -14,6 +14,11 @@ export interface Plan {
   perks: string[];
   discountPercentage?: number;
   isActive?: boolean;
+  /** From the API: the plan's lucide icon name, its kind and length, used to pick its icon. */
+  icon?: string;
+  apiType?: string;
+  durationUnit?: string;
+  durationValue?: number;
 }
 
 export interface CustomerSubscription {

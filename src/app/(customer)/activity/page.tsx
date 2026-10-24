@@ -20,6 +20,7 @@ import { useCustomerEventListener, useRealtime } from '@/context/RealtimeContext
 import { useCart } from '@/context/CartContext';
 import { receiptOrders, ReceiptUploadCard } from '@/components/activity/ReceiptUploadCard';
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/state';
+import { PlanIcon } from '@/components/ui/plan-icon';
 import type { ApiPurchase, Page, UsageSession } from '@/types/api';
 
 const formatDateSafe = (dateStr: string | null | undefined, fmt: string) => {
@@ -80,6 +81,7 @@ function ActivitySessionCard({
     return (
       <Card className="hover:border-line-strong transition-colors">
         <CardContent className="p-3 sm:p-3.5 flex items-center justify-between gap-3">
+          <PlanIcon plan={session.plan || session.planSnapshot || {}} size="sm" />
           <div className="flex-1 min-w-0">
             <p className="text-sm font-semibold text-fg truncate">
               {session.plan?.title || session.plan?.name || 'Workspace Session'}
@@ -112,6 +114,7 @@ function ActivitySessionCard({
   return (
     <Card className="hover:border-line-strong transition-colors">
       <CardContent className="p-3.5 sm:p-4 flex items-center justify-between gap-3">
+        <PlanIcon plan={plan || {}} size="sm" />
         {/* Left: Title & days remaining */}
         <div className="flex-1 min-w-0">
           <p className="text-sm sm:text-base font-semibold text-fg truncate">

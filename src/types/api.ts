@@ -19,6 +19,7 @@ export interface ApiPlan {
 
 /** The plan as it was when it was bought (purchases and sessions keep a copy). */
 export interface PlanSnapshot {
+  icon?: string;
   title?: string;
   name?: string;
   durationValue?: number;

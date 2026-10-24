@@ -10,6 +10,8 @@ export interface CartItem {
   type: 'plan' | 'misc';
   /** VIP plans get the premium card style in the cart. */
   premium?: boolean;
+  /** The plan's icon name (see planIconName). */
+  icon?: string;
 }
 
 export type CartViewState = 'cart' | 'checkout' | 'success';

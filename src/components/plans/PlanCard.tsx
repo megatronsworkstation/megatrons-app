@@ -7,6 +7,7 @@ import { whatsappLink } from '@/lib/contact';
 import { cn } from '@/lib/utils';
 import { Skeleton } from '@/components/ui/state';
 import { VipBadge, isVipPlan } from '@/components/ui/vip';
+import { PlanIcon, planIconName, type PlanIconSource } from '@/components/ui/plan-icon';
 import type { Plan, PlanType } from '@/types';
 import type { ApiPlan } from '@/types/api';
 
@@ -40,6 +41,10 @@ export function toCatalogPlans(items: ApiPlan[], describe: (p: ApiPlan) => strin
         type,
         perks: perkLabels(p.perks),
         durationLabel: p.accessSummary,
+        icon: p.icon,
+        apiType: p.type,
+        durationUnit: p.durationUnit,
+        durationValue: p.durationValue,
       };
     });
 
@@ -52,8 +57,25 @@ export function toCatalogPlans(items: ApiPlan[], describe: (p: ApiPlan) => strin
     description: 'Reach out to us directly to create a customized plan tailored perfectly to your specific requirements.',
     perks: ['Dedicated Account Manager', 'Customized Layout', 'Flexible Scheduling', 'Volume Discounts'],
     durationLabel: 'Custom',
+    icon: 'briefcase',
   });
   return plans;
+}
+
+export function planIconSource(plan: Plan): PlanIconSource {
+  return { icon: plan.icon, type: plan.apiType, title: plan.name, durationUnit: plan.durationUnit, durationValue: plan.durationValue };
+}
+
+/** The cart line for a catalog plan: its id, price, VIP look and icon. */
+export function cartLineFor(plan: Plan) {
+  return {
+    id: plan.id,
+    name: plan.name,
+    priceKobo: plan.priceKobo,
+    type: 'plan' as const,
+    premium: plan.type === 'vip',
+    icon: planIconName(planIconSource(plan)),
+  };
 }
 
 /** The custom package has no price or plan id: it is arranged with the team directly. */
@@ -125,15 +147,18 @@ export function PlanCard({
           }
         }}
       >
-        <div className="flex-1">
-          <div className="flex items-center justify-between gap-2 mb-1">
-            <div className="flex items-center gap-2 min-w-0">
-              <h3 className="font-display font-semibold text-fg">{plan.name}</h3>
-              {vip && <VipBadge />}
+        <div className="flex-1 flex items-center gap-3">
+          <PlanIcon plan={planIconSource(plan)} />
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
+                <h3 className="font-display font-semibold text-fg">{plan.name}</h3>
+                {vip && <VipBadge />}
+              </div>
+              <ChevronDown className={`w-5 h-5 shrink-0 text-fg-3 transition-transform ${expanded ? 'rotate-180' : ''}`} />
             </div>
-            <ChevronDown className={`w-5 h-5 shrink-0 text-fg-3 transition-transform ${expanded ? 'rotate-180' : ''}`} />
+            {plan.description && <p className="mt-0.5 text-xs text-fg-2 line-clamp-1">{plan.description}</p>}
           </div>
-          {plan.description && <p className="text-xs text-fg-2 line-clamp-1">{plan.description}</p>}
         </div>
 
         <div className="flex items-center justify-between sm:justify-end gap-4 mt-2 sm:mt-0">

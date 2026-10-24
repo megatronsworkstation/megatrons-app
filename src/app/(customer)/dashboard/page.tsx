@@ -16,6 +16,7 @@ import { useNow } from '@/lib/use-now';
 import { cn } from '@/lib/utils';
 import { ErrorState, Skeleton } from '@/components/ui/state';
 import { VipBadge, isVipPlan } from '@/components/ui/vip';
+import { PlanIcon, planIconName } from '@/components/ui/plan-icon';
 import type { ActiveSessionResponse, ApiPlan, ApiPurchase, BusinessInfo, Page, UsageSession } from '@/types/api';
 
 import { useCustomerEventListener } from '@/context/RealtimeContext';
@@ -223,6 +224,7 @@ export default function DashboardPage() {
 
       if (isHourly) {
         return {
+          plan: p,
           planTitle: p?.title || p?.name || 'Basic Hourly',
           totalDays: 1,
           daysUsed: 1,
@@ -241,6 +243,7 @@ export default function DashboardPage() {
       const daysRemaining = activeSession.progress?.daysRemaining ?? Math.max(0, totalDays - daysUsed);
 
       return {
+        plan: p,
         planTitle: p?.title || p?.name || 'Active Pass',
         totalDays: totalDays,
         daysUsed: daysUsed,
@@ -267,6 +270,7 @@ export default function DashboardPage() {
 
       if (isHourly) {
         return {
+          plan: p,
           planTitle: p?.title || p?.name || 'Hourly Pass',
           totalDays: 1,
           daysUsed: 0,
@@ -281,6 +285,7 @@ export default function DashboardPage() {
 
       const totalDays = durationValue || 1;
       return {
+        plan: p,
         planTitle: p?.title || p?.name || 'Active Pass',
         totalDays: totalDays,
         daysUsed: 0,
@@ -401,6 +406,7 @@ export default function DashboardPage() {
               isHourly={activePass.isHourly}
               durationValue={activePass.durationValue}
               status={activePass.status}
+              plan={activePass.plan}
             />
           </motion.div>
         )}
@@ -439,6 +445,7 @@ export default function DashboardPage() {
                   <Link key={purchase.id} href="/activity" className="block rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-fg">
                     <Card className="hover:border-line-strong hover:bg-surface-2 active:bg-surface-2 transition-colors cursor-pointer p-3">
                       <div className="flex items-center justify-between gap-3">
+                        <PlanIcon plan={purchase.plan ?? {}} size="sm" className="self-start" />
                         <div className="min-w-0 flex-1">
                           <p className="text-sm font-semibold text-fg truncate">
                             {purchase.plan?.title || 'Unknown Plan'}
@@ -515,6 +522,7 @@ export default function DashboardPage() {
                     priceKobo: plan.priceKobo,
                     type: 'plan',
                     premium: vip,
+                    icon: planIconName(plan),
                   });
                 return (
                   <Card
@@ -535,6 +543,7 @@ export default function DashboardPage() {
                     )}
                   >
                     <div>
+                      <PlanIcon plan={plan} size="sm" className="mb-2" />
                       <div className="flex items-start justify-between gap-1 mb-1">
                         <p className="text-sm font-semibold text-fg">
                           {plan.title}

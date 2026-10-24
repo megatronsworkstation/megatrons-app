@@ -9,22 +9,22 @@ import { fetchApi, postFormWithProgress } from '@/lib/api';
 import { useOnline } from '@/lib/device';
 import { asReceiptFile, formatFileSize, RECEIPT_ACCEPT, RECEIPT_LIMITS, receiptFileError } from '@/lib/receipts';
 import { cn } from '@/lib/utils';
-import { X, Plus, Minus, Monitor, Laptop, Package, Copy, Check, CheckCircle, ArrowLeft, ShoppingCart, QrCode, Upload, Loader2, Crown, type LucideIcon } from 'lucide-react';
+import { X, Plus, Minus, Copy, Check, CheckCircle, ArrowLeft, ShoppingCart, Upload, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ResponsiveSheet } from '@/components/ui/sheet';
 import { ErrorState, ProgressBar, Skeleton } from '@/components/ui/state';
 import { VipBadge } from '@/components/ui/vip';
-import type { ApiPlan, BusinessInfo, Page } from '@/types/api';
-
-const ADDON_ICONS: Record<string, LucideIcon> = { monitor: Monitor, laptop: Laptop };
+import { PlanIcon, planIconName } from '@/components/ui/plan-icon';
+import type { ApiPlan, BusinessInfo, Page, PlanSnapshot } from '@/types/api';
 
 /** An add-on plan from the catalog (monitor, laptop): bought alongside a pass. */
 interface AddOn {
   id: string;
   name: string;
   priceKobo: number;
-  icon: LucideIcon;
+  /** The plan's icon name (see planIconName). */
+  icon: string;
 }
 
 interface PaymentInstructions {
@@ -39,7 +39,7 @@ interface PaymentInstructions {
 interface PurchaseResult {
   id: string;
   paymentInstructions: PaymentInstructions;
-  plan: { title: string };
+  plan: PlanSnapshot;
 }
 
 /** Square icon button that grows to a 44px target on touch screens. */
@@ -104,7 +104,7 @@ export function CartDrawer() {
         setAddOns(
           (res.items || [])
             .filter((p) => p.type === 'ADDON' || p.title?.toLowerCase().includes('add-on'))
-            .map((p) => ({ id: p.id, name: p.title, priceKobo: p.priceKobo, icon: ADDON_ICONS[p.icon ?? ''] ?? Package })),
+            .map((p) => ({ id: p.id, name: p.title, priceKobo: p.priceKobo, icon: planIconName({ ...p, type: 'ADDON' }) })),
         );
         setAddOnsFailed(false);
       })
@@ -254,9 +254,7 @@ export function CartDrawer() {
                   className="bg-surface-2 border border-line p-4 rounded-xl flex items-center justify-between"
                 >
                    <div className="flex items-center gap-4">
-                      <div className="w-12 h-12 rounded-full bg-surface border border-line flex items-center justify-center text-accent-fg shrink-0">
-                         <QrCode className="w-6 h-6" />
-                      </div>
+                      <PlanIcon plan={p.plan ?? {}} />
                       <div className="text-left">
                          <div className="font-semibold text-fg text-sm line-clamp-1">{p.plan?.title || 'Workspace Pass'}</div>
                          <div className="text-xs text-warning mt-0.5">Pending Verification</div>
@@ -318,7 +316,7 @@ export function CartDrawer() {
                   {items.map((item) => (
                     <div key={item.id} className="flex justify-between items-center gap-3 text-sm">
                       <div className="flex items-center gap-2 min-w-0">
-                        {item.premium && <Crown className="w-3.5 h-3.5 shrink-0 text-warning" aria-label="VIP" />}
+                        <PlanIcon plan={{ icon: item.icon, title: item.name, type: item.type === 'misc' ? 'ADDON' : undefined }} size="xs" />
                         <span className="text-fg-2 truncate">{item.name}</span>
                         <span className="text-xs text-fg-2 bg-surface-3 px-1.5 py-0.5 rounded-md">x{item.quantity}</span>
                       </div>
@@ -525,12 +523,15 @@ export function CartDrawer() {
                         item.premium && 'vip-surface',
                       )}
                     >
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="font-semibold text-fg">{item.name}</span>
-                          {item.premium && <VipBadge />}
+                      <div className="flex items-center gap-3 min-w-0">
+                        <PlanIcon plan={{ icon: item.icon, title: item.name }} />
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                            <span className="font-semibold text-fg">{item.name}</span>
+                            {item.premium && <VipBadge />}
+                          </div>
+                          <div className="font-mono text-sm font-semibold text-fg-2">{item.priceKobo === 0 ? 'Custom' : formatKobo(item.priceKobo)}</div>
                         </div>
-                        <div className="font-mono text-sm font-semibold text-fg-2">{item.priceKobo === 0 ? 'Custom' : formatKobo(item.priceKobo)}</div>
                       </div>
                       <div className="flex items-center gap-1 bg-surface-2 rounded-lg border border-line p-0.5">
                         <button onClick={() => updateQuantity(item.id, -1)} aria-label={`Remove one ${item.name}`} className={stepperButton}><Minus className="w-4 h-4" /></button>
@@ -576,9 +577,7 @@ export function CartDrawer() {
                     {addOns.map(addOn => (
                       <div key={addOn.id} className="bg-surface p-3 rounded-xl border border-line flex flex-col justify-between gap-3">
                         <div className="flex items-start gap-2">
-                          <div className="p-2 bg-accent-soft rounded-lg text-accent-fg">
-                            <addOn.icon className="w-5 h-5" />
-                          </div>
+                          <PlanIcon plan={{ icon: addOn.icon, type: 'ADDON' }} size="sm" />
                           <div>
                             <div className="text-sm font-semibold text-fg leading-tight">{addOn.name}</div>
                             <div className="font-mono text-xs text-fg-2 font-semibold mt-1">{formatKobo(addOn.priceKobo)}</div>
@@ -588,7 +587,7 @@ export function CartDrawer() {
                           size="sm"
                           variant="secondary"
                           className="w-full text-xs"
-                          onClick={() => addItem({ id: addOn.id, name: addOn.name, priceKobo: addOn.priceKobo, type: 'misc' })}
+                          onClick={() => addItem({ id: addOn.id, name: addOn.name, priceKobo: addOn.priceKobo, type: 'misc', icon: addOn.icon })}
                         >
                           Add to Cart
                         </Button>
@@ -602,7 +601,10 @@ export function CartDrawer() {
                   <div className="mt-4 space-y-2">
                     {miscItems.map(item => (
                       <div key={item.id} className="flex items-center justify-between gap-3 bg-surface p-2.5 rounded-lg border border-line">
-                        <div className="text-sm text-fg-2 min-w-0 truncate">{item.name}</div>
+                        <div className="flex items-center gap-2 min-w-0">
+                          <PlanIcon plan={{ icon: item.icon, title: item.name, type: 'ADDON' }} size="xs" />
+                          <span className="text-sm text-fg-2 truncate">{item.name}</span>
+                        </div>
                         <div className="flex items-center gap-2">
                            <div className="font-mono text-fg text-sm font-semibold">{formatKobo(item.priceKobo * item.quantity)}</div>
                            <div className="flex items-center gap-0.5 bg-surface-2 rounded-md border border-line p-0.5">

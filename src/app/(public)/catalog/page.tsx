@@ -12,6 +12,7 @@ import {
   PlanCard,
   PlanListSkeleton,
   PlanTypeToggle,
+  cartLineFor,
   contactAboutCustomPackage,
   toCatalogPlans,
 } from "@/components/plans/PlanCard";
@@ -100,7 +101,7 @@ export default function CatalogPage() {
                         contactAboutCustomPackage();
                         return;
                       }
-                      addItem({ id: plan.id, name: plan.name, priceKobo: plan.priceKobo, type: 'plan', premium: plan.type === 'vip' });
+                      addItem(cartLineFor(plan));
                     }}
                   >
                     Book

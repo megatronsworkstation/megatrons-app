@@ -11,7 +11,8 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { ProgressBar } from '@/components/ui/state';
-import type { ApiPurchase } from '@/types/api';
+import { PlanIcon } from '@/components/ui/plan-icon';
+import type { ApiPurchase, PlanSnapshot } from '@/types/api';
 
 type ReceiptOrderStatus = 'REJECTED' | 'AWAITING_RECEIPT' | 'PENDING_VERIFICATION';
 
@@ -20,6 +21,8 @@ export interface ReceiptOrder {
   key: string;
   purchaseId: string;
   paymentReference: string;
+  /** The first item's plan, for the order's icon. */
+  plan: PlanSnapshot;
   titles: string[];
   amountKobo: number;
   status: ReceiptOrderStatus;
@@ -53,6 +56,7 @@ export function receiptOrders(purchases: ApiPurchase[]): ReceiptOrder[] {
         key,
         purchaseId: p.id,
         paymentReference: p.paymentReference || '',
+        plan: p.plan || p.planSnapshot || {},
         titles: [title],
         amountKobo: p.expectedAmountKobo || 0,
         status: p.status,
@@ -132,7 +136,8 @@ export function ReceiptUploadCard({ order, onUploaded }: { order: ReceiptOrder; 
     <Card>
       <CardContent className="p-4 space-y-3">
         <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
+          <PlanIcon plan={order.plan} size="sm" />
+          <div className="min-w-0 flex-1">
             <p className="text-sm sm:text-base font-semibold text-fg truncate">{order.titles.join(', ')}</p>
             <p className="text-xs text-fg-2 mt-0.5 truncate">
               <span className="font-mono text-fg">{formatKobo(order.amountKobo)}</span>

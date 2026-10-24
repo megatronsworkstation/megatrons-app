@@ -5,6 +5,7 @@ import { cn } from '@/lib/utils';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { ChevronDown } from 'lucide-react';
+import { PlanIcon, type PlanIconSource } from '@/components/ui/plan-icon';
 
 export interface ActivePassCardProps {
   planTitle: string;
@@ -17,6 +18,8 @@ export interface ActivePassCardProps {
   durationValue?: number;
   /** active: in use; ready: verified but not checked in yet; ending: one day or less left. */
   status?: 'active' | 'ready' | 'ending';
+  /** The plan (or its snapshot), for its icon. */
+  plan?: PlanIconSource;
 }
 
 const STATUS_BADGE = {
@@ -35,6 +38,7 @@ export const ActivePassCard = ({
   isHourly = false,
   durationValue,
   status = 'active',
+  plan,
 }: ActivePassCardProps) => {
   const [isExpanded, setIsExpanded] = useState(false);
 
@@ -110,7 +114,8 @@ export const ActivePassCard = ({
             isMultiDay && 'cursor-pointer transition-colors hover:bg-surface-2/60 active:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-fg'
           )}
         >
-          {/* Left: Title, days remaining, subtle note */}
+          {/* Left: icon, then title, days remaining, subtle note */}
+          <PlanIcon plan={{ title: planTitle, durationUnit, durationValue, ...plan }} />
           <div className="flex-1 min-w-0 pr-2">
             {/* Title first */}
             <h3 className="font-display text-lg sm:text-xl font-semibold text-fg truncate">
