@@ -35,6 +35,8 @@ export interface ApiPurchase {
   rejectionReason?: string | null;
   usageSessionId?: string | null;
   sessionStatus?: string | null;
+  /** Whether the API will take a (new) receipt for this purchase. Older API versions don't send it. */
+  canUploadReceipt?: boolean;
   createdAt: string;
 }
 

@@ -24,6 +24,16 @@ export interface ReceiptOrder {
   amountKobo: number;
   status: ReceiptOrderStatus;
   rejectionReason: string | null;
+  /** The API takes a receipt only when every item in the order does. */
+  canUploadReceipt: boolean;
+}
+
+/**
+ * The API's own answer. Older API versions don't send `canUploadReceipt`; they take receipts only
+ * while a receipt is awaited or under review, so fall back to that.
+ */
+function acceptsReceipt(p: ApiPurchase): boolean {
+  return p.canUploadReceipt ?? (p.status === 'AWAITING_RECEIPT' || p.status === 'PENDING_VERIFICATION');
 }
 
 /** Groups purchases into orders that need a receipt (rejected or never sent) or have one under review. */
@@ -37,6 +47,7 @@ export function receiptOrders(purchases: ApiPurchase[]): ReceiptOrder[] {
     if (existing) {
       existing.titles.push(title);
       existing.amountKobo += p.expectedAmountKobo || 0;
+      existing.canUploadReceipt &&= acceptsReceipt(p);
     } else {
       orders.set(key, {
         key,
@@ -46,6 +57,7 @@ export function receiptOrders(purchases: ApiPurchase[]): ReceiptOrder[] {
         amountKobo: p.expectedAmountKobo || 0,
         status: p.status,
         rejectionReason: p.rejectionReason ?? null,
+        canUploadReceipt: acceptsReceipt(p),
       });
     }
   }
@@ -65,8 +77,8 @@ export function ReceiptUploadCard({ order, onUploaded }: { order: ReceiptOrder; 
   const [checking, setChecking] = useState(false);
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // A rejected order the API won't take a new receipt for: the customer has to talk to the team.
-  const [closed, setClosed] = useState(false);
+  // The API turned the receipt down as not accepted (it changed since the list loaded).
+  const [refused, setRefused] = useState(false);
   // Under review: replacing the receipt is tucked away until asked for.
   const [replacing, setReplacing] = useState(false);
   const rejected = order.status === 'REJECTED';
@@ -98,8 +110,8 @@ export function ReceiptUploadCard({ order, onUploaded }: { order: ReceiptOrder; 
       setReplacing(false);
       onUploaded();
     } catch (err) {
-      if (err instanceof ApiError && err.code === 'INVALID_STATE' && rejected) {
-        setClosed(true);
+      if (err instanceof ApiError && err.code === 'INVALID_STATE') {
+        setRefused(true);
         setFile(null);
       } else {
         setError(errorMessage(err, 'Could not send your receipt. Please try again.'));
@@ -110,7 +122,11 @@ export function ReceiptUploadCard({ order, onUploaded }: { order: ReceiptOrder; 
   };
 
   const badge = BADGE[order.status];
-  const showUpload = !closed && (!underReview || replacing);
+  // Whether a receipt can be sent is the API's call (canUploadReceipt), not a guess from the status.
+  const accepting = order.canUploadReceipt && !refused;
+  // Under review the order is already being checked, so there's nothing to contact us about.
+  const closed = !accepting && !underReview;
+  const showUpload = accepting && (!underReview || replacing);
 
   return (
     <Card>
@@ -146,14 +162,20 @@ export function ReceiptUploadCard({ order, onUploaded }: { order: ReceiptOrder; 
         )}
 
         {closed && (
-          <div role="alert" className="space-y-2.5 rounded-xl border border-line bg-surface-2 p-3">
+          <div className="space-y-2.5 rounded-xl border border-line bg-surface-2 p-3">
             <p className="text-[13px] leading-relaxed text-fg-2">
-              <span className="font-semibold text-fg">This order can&apos;t take a new receipt.</span> Message us with your payment
-              reference and we&apos;ll sort it out with you.
+              <span className="font-semibold text-fg">
+                {rejected ? "This order can't take a new receipt." : "This order can't take a receipt right now."}
+              </span>{' '}
+              Message us with your payment reference and we&apos;ll sort it out with you.
             </p>
             <Button asChild variant="secondary" size="sm" className="w-full">
               <a
-                href={whatsappLink(`Hi, my payment for order ${order.paymentReference} was rejected and I'd like to send a new receipt.`)}
+                href={whatsappLink(
+                  rejected
+                    ? `Hi, my payment for order ${order.paymentReference} was rejected and I'd like to send a new receipt.`
+                    : `Hi, I need to send the receipt for order ${order.paymentReference}.`,
+                )}
                 target="_blank"
                 rel="noopener noreferrer"
               >
@@ -175,7 +197,7 @@ export function ReceiptUploadCard({ order, onUploaded }: { order: ReceiptOrder; 
           }}
         />
 
-        {underReview && !replacing && (
+        {underReview && accepting && !replacing && (
           <button
             type="button"
             onClick={() => setReplacing(true)}
