@@ -1,10 +1,10 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { motion } from 'motion/react';
-import { Zap } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/context/AuthContext';
 
@@ -46,7 +46,13 @@ export default function SignInPage() {
     >
       <div className="flex flex-col items-center space-y-4 text-center">
         <div className="flex h-12 w-12 items-center justify-center rounded-full bg-brand/10">
-          <Zap className="h-6 w-6 text-brand" />
+          <Image
+            src="/images/megatron-icon.png"
+            alt="Megatron logo"
+            width={32}
+            height={32}
+            className="object-contain"
+          />
         </div>
         <div className="space-y-2">
           <h1 className="text-2xl font-bold tracking-tight text-zinc-50">Welcome to Megatron</h1>

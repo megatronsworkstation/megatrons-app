@@ -1,9 +1,10 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "motion/react";
-import { Sparkles, ChevronDown, Star, Crown } from "lucide-react";
+import { ChevronDown, Star, Crown } from "lucide-react";
 
 import { fetchApi } from "@/lib/api";
 import { formatKobo } from "@/lib/helpers";
@@ -13,6 +14,7 @@ import { cn } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
 import { getPlanPerkIcon } from "@/lib/plan-icons";
+import { LoadingLogo } from "@/components/shared/LoadingLogo";
 
 const PLAN_TYPES: { id: PlanType; label: string }[] = [
   { id: "basic", label: "BASIC" },
@@ -110,7 +112,14 @@ export default function CatalogPage() {
       {/* Hero Section */}
       <section className="mb-8 text-center">
         <h1 className="text-3xl font-bold mb-2 flex items-center justify-center gap-2 text-white">
-          Power Your Hustle <Sparkles className="w-6 h-6 text-brand" />
+          Power Your Hustle
+          <Image
+            src="/images/megatron-icon.png"
+            alt=""
+            width={24}
+            height={24}
+            className="object-contain"
+          />
         </h1>
         <p className="text-white/70 text-sm">
           Select the best workspace pass for your productivity.
@@ -131,7 +140,7 @@ export default function CatalogPage() {
               selectedType === type.id
                 ? type.id === "vip"
                   ? "bg-vip/15 text-vip font-semibold shadow-sm shadow-vip/20"
-                  : "bg-brand/30 text-brand font-semibold shadow-sm"
+                  : "bg-brand text-brand-foreground font-semibold shadow-sm"
                 : "text-white hover:text-brand"
             )}
           >
@@ -164,9 +173,28 @@ export default function CatalogPage() {
       {/* Plan Cards */}
       <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 lg:gap-6">
         {loading && (
-          <div className="text-center py-10 text-white/60 text-sm animate-pulse">
-            Loading plans...
-          </div>
+          <>
+            <div role="status" className="col-span-full flex items-center gap-2 text-sm text-zinc-400">
+              <LoadingLogo />
+              <span>Loading plans...</span>
+            </div>
+            {Array.from({ length: 3 }, (_, index) => (
+              <div
+                key={index}
+                aria-hidden="true"
+                className="min-w-0 rounded-xl border border-brand/30 bg-surface-deep p-4"
+              >
+                <div className="animate-pulse">
+                  <div className="mb-5 h-5 w-2/3 rounded bg-zinc-800" />
+                  <div className="mb-1 h-4 w-1/2 rounded bg-zinc-800" />
+                  <div className="flex items-center justify-between gap-4">
+                    <div className="h-4 w-1/3 rounded bg-zinc-800" />
+                    <div className="h-9 w-24 rounded-lg bg-zinc-800" />
+                  </div>
+                </div>
+              </div>
+            ))}
+          </>
         )}
         {filteredPlans.map((plan, index) => {
           const isExpanded = expandedPlanId === plan.id;
@@ -214,7 +242,7 @@ export default function CatalogPage() {
                   {isAuthenticated ? (
                     <Button 
                       size="sm"
-                      className="bg-brand/30 hover:bg-brand/40 text-white font-bold shrink-0"
+                      className="bg-brand hover:bg-brand-hover text-brand-foreground font-bold shrink-0"
                       onClick={(e) => {
                         e.stopPropagation();
                         addItem({ id: plan.id, name: plan.name, priceKobo: plan.priceKobo, type: 'plan' });
@@ -225,7 +253,7 @@ export default function CatalogPage() {
                   ) : (
                     <Button
                       size="sm"
-                      className="bg-brand/30 hover:bg-brand/40 text-white font-bold shrink-0"
+                      className="bg-brand hover:bg-brand-hover text-brand-foreground font-bold shrink-0"
                       onClick={(e) => {
                         e.stopPropagation();
                         addItem(

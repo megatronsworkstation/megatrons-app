@@ -10,6 +10,7 @@ import { motion } from 'motion/react';
 import { format } from 'date-fns';
 import { fetchApi } from '@/lib/api';
 import Image from 'next/image';
+import { LoadingLogo } from '@/components/shared/LoadingLogo';
 
 // Countdown Timer component
 const SessionCountdown = ({ expiresAt }: { expiresAt: string | null }) => {
@@ -80,6 +81,7 @@ export default function DashboardPage() {
   const [activeSession, setActiveSession] = useState<any>(null);
   const [plans, setPlans] = useState<any[]>([]);
   const [purchases, setPurchases] = useState<any[]>([]);
+  const [isLoadingDashboard, setIsLoadingDashboard] = useState(true);
   
   useEffect(() => {
     async function loadData() {
@@ -94,6 +96,8 @@ export default function DashboardPage() {
         setPurchases(purchasesRes.items.filter((p: any) => p.status === "VERIFIED" || p.status === "PENDING_VERIFICATION"));
       } catch (err) {
         console.error(err);
+      } finally {
+        setIsLoadingDashboard(false);
       }
     }
     if (user) {
@@ -126,7 +130,25 @@ export default function DashboardPage() {
           <p className="text-white/70 text-sm mt-1">{user.email}</p>
         </motion.div>
 
-        {activeSession ? (
+        {isLoadingDashboard ? (
+          <div
+            aria-label="Loading your workspace"
+            aria-busy="true"
+            className="space-y-4"
+          >
+            <div role="status" className="flex items-center gap-2 text-sm text-zinc-400">
+              <LoadingLogo />
+              <span>Loading your workspace...</span>
+            </div>
+            <Card aria-hidden="true" className="mb-6 border-brand/30 bg-brand/10">
+              <CardContent className="animate-pulse space-y-4 p-5">
+                <div className="h-4 w-1/3 rounded bg-zinc-800" />
+                <div className="h-6 w-2/3 rounded bg-zinc-800" />
+                <div className="h-4 w-1/2 rounded bg-zinc-800" />
+              </CardContent>
+            </Card>
+          </div>
+        ) : activeSession ? (
           <>
             {/* Countdown Timer */}
             <motion.div
@@ -255,7 +277,17 @@ export default function DashboardPage() {
             Based on your activity recently, these are the plans we suggest for you.
           </p>
           <div className="grid grid-cols-2 gap-3">
-            {plans.map(plan => {
+            {isLoadingDashboard
+              ? Array.from({ length: 2 }, (_, index) => (
+                <Card key={index} aria-hidden="true" className="border-brand/30 bg-brand/10">
+                  <CardContent className="animate-pulse space-y-3 p-4">
+                    <div className="h-4 w-3/4 rounded bg-zinc-800" />
+                    <div className="h-3 w-1/2 rounded bg-zinc-800" />
+                    <div className="h-5 w-2/3 rounded bg-zinc-800" />
+                  </CardContent>
+                </Card>
+              ))
+              : plans.map(plan => {
               const discountedPrice = plan.priceKobo;
               return (
                 <Card key={plan.id} className="bg-brand/20 border-[3px] border-brand flex flex-col justify-between">
@@ -266,7 +298,7 @@ export default function DashboardPage() {
                   </CardContent>
                 </Card>
               );
-            })}
+              })}
           </div>
         </motion.div>
 

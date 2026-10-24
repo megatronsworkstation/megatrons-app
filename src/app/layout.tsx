@@ -28,12 +28,26 @@ export const viewport: Viewport = {
   themeColor: "#09090b",
 };
 
+const themeBootstrap = `try {
+  var savedTheme = window.localStorage.getItem('megatrons-theme');
+  var theme = savedTheme === 'light' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = theme;
+  document.documentElement.style.colorScheme = theme;
+} catch (error) {
+  console.error('Failed to read the saved theme preference.', error);
+}`;
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased dark`}
+      data-theme="dark"
+      suppressHydrationWarning
+      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeBootstrap }} />
+      </head>
       <body className="min-h-full bg-zinc-950 text-zinc-100">
         <AuthProvider>
           <CartProvider>

@@ -2,6 +2,8 @@
 @import "tailwindcss";
 
 :root {
+  color-scheme: dark;
+
   --background: #09090b;
   --foreground: #fafafa;
   --card: #18181b;
@@ -29,6 +31,64 @@
   --destructive: #ef4444;
   --border: #27272a;
   --ring: var(--brand);
+
+  --theme-zinc-50: #fafafa;
+  --theme-zinc-100: #f4f4f5;
+  --theme-zinc-200: #e4e4e7;
+  --theme-zinc-300: #d4d4d8;
+  --theme-zinc-400: #a1a1aa;
+  --theme-zinc-500: #71717a;
+  --theme-zinc-600: #52525b;
+  --theme-zinc-700: #3f3f46;
+  --theme-zinc-800: #27272a;
+  --theme-zinc-900: #18181b;
+  --theme-zinc-950: #09090b;
+  --theme-white: #ffffff;
+  --theme-emerald-400: #34d399;
+  --theme-emerald-500: #10b981;
+  --destructive-foreground: #ffffff;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+
+  --background: #f8fafc;
+  --foreground: #1a2e22;
+  --card: #ffffff;
+  --card-foreground: #1a2e22;
+
+  --primary: #1a2e22;
+  --primary-foreground: #ffffff;
+  --brand: #1a2e22;
+  --brand-hover: #245635;
+  --brand-foreground: #ffffff;
+  --surface-deep: #f8fafc;
+  --profile-card: #ffffff;
+  --vip: #8a6a00;
+
+  --secondary: #e2e8f0;
+  --secondary-foreground: #1a2e22;
+  --muted: #e2e8f0;
+  --muted-foreground: #475569;
+  --accent: #52d06d;
+  --accent-foreground: #1a2e22;
+  --border: #e2e8f0;
+  --ring: #1a2e22;
+
+  --theme-zinc-50: #0f172a;
+  --theme-zinc-100: #1e293b;
+  --theme-zinc-200: #334155;
+  --theme-zinc-300: #475569;
+  --theme-zinc-400: #64748b;
+  --theme-zinc-500: #64748b;
+  --theme-zinc-600: #475569;
+  --theme-zinc-700: #cbd5e1;
+  --theme-zinc-800: #e2e8f0;
+  --theme-zinc-900: #ffffff;
+  --theme-zinc-950: #f8fafc;
+  --theme-white: #1a2e22;
+  --theme-emerald-400: #166534;
+  --theme-emerald-500: #15803d;
 }
 
 @theme inline {
@@ -51,6 +111,21 @@
   --color-destructive: var(--destructive);
   --color-border: var(--border);
   --color-ring: var(--ring);
+  --color-zinc-50: var(--theme-zinc-50);
+  --color-zinc-100: var(--theme-zinc-100);
+  --color-zinc-200: var(--theme-zinc-200);
+  --color-zinc-300: var(--theme-zinc-300);
+  --color-zinc-400: var(--theme-zinc-400);
+  --color-zinc-500: var(--theme-zinc-500);
+  --color-zinc-600: var(--theme-zinc-600);
+  --color-zinc-700: var(--theme-zinc-700);
+  --color-zinc-800: var(--theme-zinc-800);
+  --color-zinc-900: var(--theme-zinc-900);
+  --color-zinc-950: var(--theme-zinc-950);
+  --color-white: var(--theme-white);
+  --color-emerald-400: var(--theme-emerald-400);
+  --color-emerald-500: var(--theme-emerald-500);
+  --color-destructive-foreground: var(--destructive-foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
@@ -84,6 +159,106 @@ body {
 
 ::-webkit-scrollbar-thumb:hover {
   background: #52525b;
+}
+
+[data-theme="light"] ::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+}
+
+[data-theme="light"] ::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+.theme-switch {
+  border-color: #52d06d;
+  background-color: #1a2e22;
+}
+
+.theme-switch:hover {
+  background-color: #245635;
+}
+
+.app-header {
+  border-bottom: 1px solid rgb(39 39 42 / 50%);
+  background-color: rgb(9 9 11 / 96%);
+}
+
+.app-header-logo {
+  background-color: rgb(82 208 109 / 15%);
+}
+
+.app-header-title {
+  color: #f4f4f5;
+}
+
+.app-header-subtitle {
+  color: #a1a1aa;
+}
+
+.app-header-profile-banner {
+  border-color: rgb(82 208 109 / 20%);
+  background-color: rgb(82 208 109 / 10%);
+}
+
+.app-header-profile-text,
+.app-header-profile-link {
+  color: #52d06d;
+}
+
+.app-header-profile-link:hover {
+  color: #43bc5d;
+}
+
+.loading-logo-fragment {
+  position: absolute;
+  inset: 0;
+  animation: loading-logo-assemble 2.4s ease-in-out infinite;
+}
+
+.loading-logo-fragment--top-left {
+  clip-path: inset(0 50% 50% 0);
+  --fragment-x: -4px;
+  --fragment-y: -4px;
+  --fragment-rotation: -12deg;
+}
+
+.loading-logo-fragment--top-right {
+  clip-path: inset(0 0 50% 50%);
+  --fragment-x: 4px;
+  --fragment-y: -4px;
+  --fragment-rotation: 12deg;
+}
+
+.loading-logo-fragment--bottom-left {
+  clip-path: inset(50% 50% 0 0);
+  --fragment-x: -4px;
+  --fragment-y: 4px;
+  --fragment-rotation: 12deg;
+}
+
+.loading-logo-fragment--bottom-right {
+  clip-path: inset(50% 0 0 50%);
+  --fragment-x: 4px;
+  --fragment-y: 4px;
+  --fragment-rotation: -12deg;
+}
+
+@keyframes loading-logo-assemble {
+  0%, 15%, 75%, 100% {
+    opacity: 1;
+    transform: translate(0, 0) rotate(0);
+  }
+
+  35%, 50% {
+    opacity: 0.7;
+    transform: translate(var(--fragment-x), var(--fragment-y)) rotate(var(--fragment-rotation));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loading-logo-fragment {
+    animation: none;
+  }
 }
 
 /* Pulsing animation for countdown warnings */

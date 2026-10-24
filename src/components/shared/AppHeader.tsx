@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { ShoppingCart } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useCart } from '@/context/CartContext';
+import { ThemeToggle } from '@/components/shared/ThemeToggle';
 
 interface AppHeaderProps {
   title?: string;
@@ -21,7 +22,7 @@ export function AppHeader({ title = "Megatron's", subtitle }: AppHeaderProps) {
   const container = 'mx-auto w-full max-w-lg md:max-w-3xl lg:max-w-6xl px-4 sm:px-6';
 
   return (
-    <header className="sticky top-0 z-40 border-b border-zinc-800/50 bg-zinc-950/80 backdrop-blur-xl">
+    <header className="app-header sticky top-0 z-40 backdrop-blur-xl">
       <div className={`${container} flex items-center justify-between gap-3 py-3 md:py-4`}>
         {/* Brand */}
         <Link
@@ -29,7 +30,7 @@ export function AppHeader({ title = "Megatron's", subtitle }: AppHeaderProps) {
           aria-label="Megatron's Workstation home"
           className="flex min-w-0 items-center gap-2 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand md:gap-3"
         >
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand/15 md:h-10 md:w-10">
+          <div className="app-header-logo flex h-8 w-8 shrink-0 items-center justify-center rounded-lg md:h-10 md:w-10">
             <Image
               src="/images/megatron-icon.png"
               alt=""
@@ -39,11 +40,11 @@ export function AppHeader({ title = "Megatron's", subtitle }: AppHeaderProps) {
             />
           </div>
           <div className="min-w-0">
-            <h1 className="truncate text-sm font-bold leading-tight text-zinc-100 md:text-base">
+            <h1 className="app-header-title truncate text-sm font-bold leading-tight md:text-base">
               {title}
             </h1>
             {subtitle && (
-              <p className="truncate text-[10px] leading-tight text-zinc-500 md:text-xs">
+              <p className="app-header-subtitle truncate text-[10px] leading-tight md:text-xs">
                 {subtitle}
               </p>
             )}
@@ -52,10 +53,7 @@ export function AppHeader({ title = "Megatron's", subtitle }: AppHeaderProps) {
 
         {/* Actions */}
         <div className="flex shrink-0 items-center gap-2 sm:gap-4">
-          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-1 text-[10px] text-emerald-400 md:text-xs">
-            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
-            Online
-          </span>
+          <ThemeToggle />
 
           {isAuthenticated && (
             <button
@@ -76,14 +74,14 @@ export function AppHeader({ title = "Megatron's", subtitle }: AppHeaderProps) {
 
       {/* Profile Completion Banner */}
       {user && !user.profileComplete && (
-        <div className="border-t border-brand/20 bg-brand/10">
+        <div className="app-header-profile-banner border-t">
           <div className={`${container} flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2`}>
-            <p className="text-xs text-brand md:text-sm">
+            <p className="app-header-profile-text text-xs md:text-sm">
               Please complete your profile to make purchases.
             </p>
             <Link
               href="/profile"
-              className="text-xs font-semibold text-brand hover:text-brand/80 md:text-sm"
+              className="app-header-profile-link text-xs font-semibold md:text-sm"
             >
               Complete Now &rarr;
             </Link>

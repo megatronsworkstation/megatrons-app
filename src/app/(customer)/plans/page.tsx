@@ -1,8 +1,9 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import Image from "next/image";
 import { motion, AnimatePresence } from "motion/react";
-import { Sparkles, ChevronDown, Crown } from "lucide-react";
+import { ChevronDown, Crown } from "lucide-react";
 
 import { fetchApi } from "@/lib/api";
 import { formatKobo } from "@/lib/helpers";
@@ -80,7 +81,14 @@ export default function PlansPage() {
       {/* Hero Section */}
       <section className="mb-8 text-center">
         <h1 className="text-3xl font-bold mb-2 flex items-center justify-center gap-2 text-zinc-100">
-          Power Your Hustle <Sparkles className="w-6 h-6 text-brand" />
+          Power Your Hustle
+          <Image
+            src="/images/megatron-icon.png"
+            alt=""
+            width={24}
+            height={24}
+            className="object-contain"
+          />
         </h1>
         <p className="text-zinc-400 text-sm">
           Select the best workspace pass for your productivity.

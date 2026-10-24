@@ -47,13 +47,13 @@ export default function ProfilePage() {
   };
 
   return (
-    <div className="max-w-lg mx-auto px-4 py-6 pb-24 bg-primary">
+    <div className="max-w-lg mx-auto px-4 py-6 pb-24 bg-background">
       <motion.div 
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         className="flex flex-col items-center mb-8"
       >
-        <div className="w-24 h-24 rounded-full bg-primary border border-brand/70 flex items-center justify-center mb-4 text-brand text-3xl font-bold">
+        <div className="w-24 h-24 rounded-full bg-brand/10 border border-brand/70 flex items-center justify-center mb-4 text-brand text-3xl font-bold">
           {initials}
         </div>
         <h1 className="text-xl font-bold text-zinc-100 mb-1">{user.name || 'Set your name'}</h1>
@@ -145,7 +145,7 @@ export default function ProfilePage() {
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Your full name"
-                  className="bg-primary border-brand/40 text-zinc-100"
+                  className="bg-background border-brand/40 text-zinc-100"
                 />
               </div>
               <div className="space-y-2">
@@ -154,7 +154,7 @@ export default function ProfilePage() {
                   id="email"
                   value={user.email}
                   disabled
-                  className="bg-primary border-brand/40 text-zinc-300 opacity-70"
+                  className="bg-background border-brand/40 text-zinc-300 opacity-70"
                 />
               </div>
               <div className="space-y-2">
@@ -164,7 +164,7 @@ export default function ProfilePage() {
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   placeholder="+1 (555) 000-0000"
-                  className="bg-primary border-brand/40 text-zinc-100"
+                  className="bg-background border-brand/40 text-zinc-100"
                 />
               </div>
               <Button 
