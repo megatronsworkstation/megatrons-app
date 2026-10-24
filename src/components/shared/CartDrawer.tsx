@@ -80,6 +80,7 @@ export function CartDrawer() {
 
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [isPreparing, setIsPreparing] = useState(false);
+  const [bankDetailsFailed, setBankDetailsFailed] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [checkingFile, setCheckingFile] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -134,29 +135,24 @@ export function CartDrawer() {
       return;
     }
 
+    // The account to pay into only ever comes from the API (staff set it in Settings). A stale or
+    // missing fallback could send customers' money to the wrong place, so without it there's no checkout.
     setIsPreparing(true);
-    let bankName = process.env.NEXT_PUBLIC_BANK_NAME || 'Bank Transfer';
-    let accountName = process.env.NEXT_PUBLIC_BANK_ACCOUNT_NAME || 'Megatron Workstation';
-    let accountNumber = process.env.NEXT_PUBLIC_BANK_ACCOUNT_NUMBER || '';
-
+    setBankDetailsFailed(false);
+    let destination: BusinessInfo['paymentDestination'] = null;
     try {
-      const info = await fetchApi<BusinessInfo>('/info');
-      if (info.paymentDestination) {
-        bankName = info.paymentDestination.bankName || bankName;
-        accountName = info.paymentDestination.accountName || accountName;
-        accountNumber = info.paymentDestination.accountNumber || accountNumber;
-      }
-    } catch {
-      // fallback to env defaults
+      destination = (await fetchApi<BusinessInfo>('/info')).paymentDestination ?? null;
+    } catch (err) {
+      console.error('Failed to load bank details', err);
     } finally {
       setIsPreparing(false);
     }
 
-    // Never ask for a transfer without an account to send it to.
-    if (!accountNumber) {
-      setError("Couldn't load the bank details. Check your connection and try again.");
+    if (!destination?.bankName || !destination.accountName || !destination.accountNumber) {
+      setBankDetailsFailed(true);
       return;
     }
+    const { bankName, accountName, accountNumber } = destination;
 
     const ref = `MGT-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
     setCheckoutReference(ref);
@@ -641,6 +637,15 @@ export function CartDrawer() {
                     Complete Profile
                   </Button>
                 </div>
+              ) : bankDetailsFailed ? (
+                <ErrorState
+                  compact
+                  title="Couldn't load our bank details."
+                  onRetry={handleProceedToCheckout}
+                  retrying={isPreparing}
+                >
+                  Try again.
+                </ErrorState>
               ) : (
                 <Button
                   size="lg"
