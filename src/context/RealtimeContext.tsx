@@ -68,7 +68,7 @@ export function RealtimeProvider({ children }: { children: React.ReactNode }) {
       if (type === 'PURCHASE_VERIFIED') {
         showToast({
           type: 'success',
-          title: 'Payment Approved! 🎉',
+          title: 'Payment Verified',
           message: `Your payment for ${data.planTitle || 'your pass'} has been verified. You are ready to check in!`,
         });
       } else if (type === 'PURCHASE_REJECTED') {

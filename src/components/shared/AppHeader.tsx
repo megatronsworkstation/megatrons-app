@@ -1,5 +1,6 @@
 'use client';
 
+import React, { useState, useEffect } from 'react';
 import { ShoppingCart, WifiOff } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useCart } from '@/context/CartContext';
@@ -11,16 +12,67 @@ import { cn } from '@/lib/utils';
 interface AppHeaderProps {
   title?: string;
   subtitle?: string;
+  className?: string;
 }
 
-export function AppHeader({ title = "Megatron's", subtitle }: AppHeaderProps) {
+export function AppHeader({ title = "Megatron's", subtitle = "Workstation", className }: AppHeaderProps) {
   const { isAuthenticated, user } = useAuth();
   const { items, setIsDrawerOpen } = useCart();
   const online = useOnline();
+  const [isVisible, setIsVisible] = useState(true);
+
+  useEffect(() => {
+    let lastScrollY = window.scrollY;
+
+    const handleScroll = () => {
+      const currentScrollY = window.scrollY;
+      const scrollHeight = document.documentElement.scrollHeight;
+      const clientHeight = window.innerHeight;
+
+      // Always show near the very top of the page
+      if (currentScrollY <= 10) {
+        setIsVisible(true);
+        lastScrollY = Math.max(0, currentScrollY);
+        return;
+      }
+
+      // Prevent iOS rubber-banding past the bottom of the document
+      if (currentScrollY + clientHeight >= scrollHeight - 10) {
+        return;
+      }
+
+      const diff = currentScrollY - lastScrollY;
+
+      // Ignore micro-scrolls to prevent jitter
+      if (Math.abs(diff) < 6) {
+        return;
+      }
+
+      if (diff > 0 && currentScrollY > 50) {
+        // Scrolling down -> hide
+        setIsVisible(false);
+      } else if (diff < 0) {
+        // Scrolling up -> show
+        setIsVisible(true);
+      }
+
+      lastScrollY = currentScrollY;
+    };
+
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, []);
 
   const itemCount = items.reduce((total, item) => total + item.quantity, 0);
+
   return (
-    <header className="sticky top-0 z-40 border-b border-line bg-surface/90 backdrop-blur-xl pt-[env(safe-area-inset-top)]">
+    <header
+      className={cn(
+        'sticky top-0 z-40 border-b border-line bg-surface/90 backdrop-blur-xl pt-[env(safe-area-inset-top)] transition-transform duration-300 ease-in-out focus-within:translate-y-0',
+        isVisible ? 'translate-y-0' : '-translate-y-full',
+        className,
+      )}
+    >
       <div className="mx-auto max-w-lg flex items-center justify-between py-3 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]">
         <div className="flex items-center gap-2.5">
           <div className="flex items-center justify-center w-9 h-9 rounded-[10px] bg-accent text-on-accent">
@@ -34,17 +86,6 @@ export function AppHeader({ title = "Megatron's", subtitle }: AppHeaderProps) {
           </div>
         </div>
         <div className="flex items-center gap-1">
-          {/* Follows the device's connection, so it can't say "Online" while the banner says offline. */}
-          <span
-            className={cn(
-              'mr-1 inline-flex items-center gap-1.5 text-[11px] font-medium px-2 py-1 rounded-full',
-              online ? 'text-success bg-success-soft' : 'text-danger bg-danger-soft',
-            )}
-          >
-            <span className={cn('w-1.5 h-1.5 rounded-full', online ? 'bg-success animate-pulse' : 'bg-danger')} />
-            {online ? 'Online' : 'Offline'}
-          </span>
-
           <ThemeSwitch />
 
           {isAuthenticated && (

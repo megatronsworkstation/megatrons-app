@@ -77,7 +77,11 @@ function ActivitySessionCard({
   // Daily or Hourly pass:
   // "Daily or hourly passes should just show the plan title, the date and time of usage, and on the far right a single pill tag saying used."
   if (!isMulti) {
-    const isLive = session.status === 'ACTIVE';
+    const isLive =
+      session.status === 'ACTIVE' &&
+      session.effectiveStatus !== 'EXPIRED' &&
+      session.effectiveStatus !== 'TERMINATED' &&
+      (!session.expiresAt || new Date(session.expiresAt).getTime() > Date.now());
     return (
       <Card className="hover:border-line-strong transition-colors">
         <CardContent className="p-3 sm:p-3.5 flex items-center justify-between gap-3">
@@ -105,6 +109,12 @@ function ActivitySessionCard({
   const daysUsed = session.progress?.daysUsed ?? session.daysUsed ?? 0;
   const totalDays = plan?.durationValue ?? session.progress?.daysTotal ?? 7;
   const daysRemaining = session.progress?.daysRemaining ?? Math.max(0, totalDays - daysUsed);
+  const isCompleted =
+    session.status === 'EXPIRED' ||
+    session.status === 'TERMINATED' ||
+    session.effectiveStatus === 'EXPIRED' ||
+    session.effectiveStatus === 'TERMINATED' ||
+    daysRemaining <= 0;
   const progressPercent = totalDays > 0 ? Math.min(100, Math.max(0, (daysUsed / totalDays) * 100)) : 0;
 
   const radius = 18;
@@ -120,9 +130,15 @@ function ActivitySessionCard({
           <p className="text-sm sm:text-base font-semibold text-fg truncate">
             {plan?.title || plan?.name || 'Multi-Day Pass'}
           </p>
-          <p className="text-xs sm:text-sm font-semibold text-accent-fg mt-0.5">
-            {daysRemaining} {daysRemaining === 1 ? 'day' : 'days'} remaining
-          </p>
+          {isCompleted ? (
+            <p className="text-xs sm:text-sm font-medium text-fg-3 mt-0.5">
+              {session.status === 'TERMINATED' ? 'Terminated' : 'Completed'}
+            </p>
+          ) : (
+            <p className="text-xs sm:text-sm font-semibold text-accent-fg mt-0.5">
+              {daysRemaining} {daysRemaining === 1 ? 'day' : 'days'} remaining
+            </p>
+          )}
           <div className="flex items-center text-[11px] text-fg-3 mt-0.5">
             <CalendarIcon className="w-3 h-3 mr-1 text-fg-3 shrink-0" />
             <span>{formatDateSafe(session.startedAt, 'MMM d, yyyy · h:mm a')}</span>
@@ -146,7 +162,7 @@ function ActivitySessionCard({
                 cx="24"
                 cy="24"
                 r={radius}
-                className="text-accent-fg"
+                className={isCompleted ? 'text-line-strong' : 'text-accent-fg'}
                 strokeWidth="3.5"
                 strokeDasharray={circumference}
                 strokeDashoffset={strokeDashoffset}
@@ -292,16 +308,9 @@ export default function ActivityPage() {
 
   const selectedSessions = selectedDateKey ? sessionsByDate[selectedDateKey] || [] : [];
   const orders = useMemo(() => receiptOrders(purchases), [purchases]);
-  const ordersNeedingReceipt = orders.filter((o) => o.status !== 'PENDING_VERIFICATION');
-  const ordersUnderReview = orders.filter((o) => o.status === 'PENDING_VERIFICATION');
-  const onReceiptUploaded = () => {
-    showToast({
-      type: 'success',
-      title: 'Receipt Submitted',
-      message: 'Your receipt is under review. Your purchase will be ready for check-in once payment is verified.',
-    });
-    loadPurchases();
-  };
+  const ordersPendingVerification = orders.filter(
+    (o) => o.status === 'PENDING_VERIFICATION' || o.status === 'AWAITING_RECEIPT',
+  );
 
   return (
     <div className="max-w-lg mx-auto px-4 py-6 pb-24">
@@ -346,34 +355,30 @@ export default function ActivityPage() {
 
       {purchasesFailed && (
         <ErrorState compact title="Couldn't check your payments." className="mb-6" onRetry={loadPurchases}>
-          Receipts you need to send won&apos;t show until this loads.
+          Pending orders won&apos;t show until this loads.
         </ErrorState>
       )}
 
-      {ordersNeedingReceipt.length > 0 && (
+      {ordersPendingVerification.length > 0 && (
         <section className="mb-6 space-y-3">
-          <div>
-            <h2 className="font-display text-sm font-semibold text-fg flex items-center gap-2">
-              <Receipt className="w-4 h-4 text-accent-fg" />
-              Receipts Needed
-            </h2>
-            <p className="text-xs text-fg-2 mt-1">Upload your bank transfer receipt so we can verify these payments.</p>
-          </div>
-          {ordersNeedingReceipt.map((order) => (
-            <ReceiptUploadCard key={order.key} order={order} onUploaded={onReceiptUploaded} />
-          ))}
-        </section>
-      )}
-
-      {ordersUnderReview.length > 0 && (
-        <section className="mb-6 space-y-3">
-          <h2 className="font-display text-sm font-semibold text-fg flex items-center gap-2">
+          <div className="flex items-center gap-2">
             <Clock className="w-4 h-4 text-warning" />
-            Under Review
-          </h2>
-          {ordersUnderReview.map((order) => (
-            <ReceiptUploadCard key={order.key} order={order} onUploaded={onReceiptUploaded} />
-          ))}
+            <h2 className="font-display text-sm font-semibold text-fg">Verifying Payments</h2>
+          </div>
+          <p className="text-xs text-fg-2">We are confirming your bank transfer with Nomba. Your pass will be ready for check-in once verified.</p>
+          <div className="space-y-2">
+            {ordersPendingVerification.map((order) => (
+              <Card key={order.key} className="rounded-xl p-3 bg-surface border border-line">
+                <div className="flex justify-between items-center">
+                  <div className="space-y-0.5">
+                    <div className="font-medium text-sm text-fg">{order.titles.join(' + ')}</div>
+                    <div className="font-mono text-xs text-fg-3">Ref: {order.paymentReference}</div>
+                  </div>
+                  <Badge variant="warning">Verifying</Badge>
+                </div>
+              </Card>
+            ))}
+          </div>
         </section>
       )}
 

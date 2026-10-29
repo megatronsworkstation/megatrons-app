@@ -13,6 +13,7 @@ import {
   PlanTypeToggle,
   cartLineFor,
   contactAboutCustomPackage,
+  planPriceLabel,
   toCatalogPlans,
 } from "@/components/plans/PlanCard";
 import { PlanType, Plan } from "@/types";
@@ -90,7 +91,7 @@ export default function PlansPage() {
               action={
                 <Button
                   size="sm"
-                  className="shrink-0"
+                  className="shrink-0 font-mono font-semibold"
                   onClick={(e) => {
                     e.stopPropagation();
                     if (plan.id === CUSTOM_PACKAGE_ID) {
@@ -100,7 +101,7 @@ export default function PlansPage() {
                     addItem(cartLineFor(plan));
                   }}
                 >
-                  Book
+                  {planPriceLabel(plan)}
                 </Button>
               }
             />
