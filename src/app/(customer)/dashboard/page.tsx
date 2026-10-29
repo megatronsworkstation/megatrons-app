@@ -6,7 +6,7 @@ import { getGreeting, formatKobo } from '@/lib/helpers';
 import { Card, CardContent } from '@/components/ui/card';
 import Link from 'next/link';
 import { Badge, type BadgeProps } from '@/components/ui/badge';
-import { Clock, Zap, Megaphone, Receipt, Plus } from 'lucide-react';
+import { Clock, Zap, Megaphone, Receipt, Plus, ChevronDown } from 'lucide-react';
 import { motion } from 'motion/react';
 import { format } from 'date-fns';
 import { fetchApi } from '@/lib/api';
@@ -38,6 +38,7 @@ export default function DashboardPage() {
   const [failed, setFailed] = useState({ session: false, purchases: false, plans: false });
   // Re-checks every 30s whether the session countdown has run out.
   const now = useNow(30_000);
+  const [purchasesCollapsed, setPurchasesCollapsed] = useState(false);
 
   const formatDateSafe = (dateStr: string | null | undefined, fmt: string) => {
     if (!dateStr) return '—';
@@ -206,8 +207,13 @@ export default function DashboardPage() {
     reloadDashboardData();
   });
 
-  // Instant update when session terminates
+  // Instant update when session terminates or expires
   useCustomerEventListener('SESSION_TERMINATED', () => {
+    setActiveSession(null);
+    setTodayCheckIn(null);
+    reloadDashboardData();
+  });
+  useCustomerEventListener('SESSION_EXPIRED', () => {
     setActiveSession(null);
     setTodayCheckIn(null);
     reloadDashboardData();
@@ -218,11 +224,25 @@ export default function DashboardPage() {
   const activePass = useMemo(() => {
     // 1. From an active usage session in usageSessions
     if (activeSession && activeSession.status === 'ACTIVE') {
+      if (
+        activeSession.effectiveStatus === 'EXPIRED' ||
+        activeSession.effectiveStatus === 'TERMINATED'
+      ) {
+        return null;
+      }
+      if (activeSession.expiresAt && new Date(activeSession.expiresAt).getTime() <= now) {
+        return null;
+      }
+
       const p = activeSession.plan || activeSession.planSnapshot;
       const isHourly = p?.durationUnit === 'HOURS';
       const durationValue = p?.durationValue || 1;
 
       if (isHourly) {
+        const sessionEnd = activeSession.currentAccessEndsAt || activeSession.expiresAt;
+        if (sessionEnd && new Date(sessionEnd).getTime() <= now) {
+          return null;
+        }
         return {
           plan: p,
           planTitle: p?.title || p?.name || 'Basic Hourly',
@@ -242,6 +262,14 @@ export default function DashboardPage() {
       const daysUsed = activeSession.progress?.daysUsed ?? activeSession.daysUsed ?? 1;
       const daysRemaining = activeSession.progress?.daysRemaining ?? Math.max(0, totalDays - daysUsed);
 
+      // If all days have been consumed:
+      if (daysRemaining <= 0) {
+        const target = getCountdownTarget();
+        if (!target || new Date(target).getTime() <= now) {
+          return null;
+        }
+      }
+
       return {
         plan: p,
         planTitle: p?.title || p?.name || 'Active Pass',
@@ -256,15 +284,12 @@ export default function DashboardPage() {
       };
     }
 
-    // 2. From verified purchases (e.g. purchased pass waiting for check-in)
+    // 2. From verified purchases waiting for initial check-in (no session created yet)
     const verifiedPass = allUserPurchases.find(
-      (p) =>
-        p.status === 'VERIFIED' &&
-        (!p.usageSessionId || p.sessionStatus === 'ACTIVE'),
+      (p) => p.status === 'VERIFIED' && !p.usageSessionId,
     );
     if (verifiedPass) {
       const p = verifiedPass.plan || verifiedPass.planSnapshot;
-      const status = verifiedPass.usageSessionId ? ('active' as const) : ('ready' as const);
       const isHourly = p?.durationUnit === 'HOURS';
       const durationValue = p?.durationValue || 1;
 
@@ -279,7 +304,7 @@ export default function DashboardPage() {
           durationUnit: 'HOURS',
           expiresAt: null,
           isHourly: true,
-          status,
+          status: 'ready' as const,
         };
       }
 
@@ -294,12 +319,12 @@ export default function DashboardPage() {
         durationUnit: p?.durationUnit || 'DAYS',
         expiresAt: null,
         isHourly: false,
-        status,
+        status: 'ready' as const,
       };
     }
 
     return null;
-  }, [activeSession, allUserPurchases]);
+  }, [activeSession, allUserPurchases, now]);
 
   // Determine if there is an active session running right now
   const hasActiveSession = (() => {
@@ -389,8 +414,8 @@ export default function DashboardPage() {
           </motion.div>
         )}
 
-        {/* Active Pass Visual Card with Accordion (Displayed when there is an active pass, even with no active session) */}
-        {activePass && (
+        {/* Active Pass Visual Card OR Plan Suggestions (shown when customer has no active pass) */}
+        {activePass ? (
           <motion.div
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
@@ -409,164 +434,186 @@ export default function DashboardPage() {
               plan={activePass.plan}
             />
           </motion.div>
+        ) : (
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.2 }}
+            className="mb-6"
+          >
+            <h2 className="font-display text-sm font-semibold text-fg mb-3 flex items-center">
+              <Zap className="w-4 h-4 mr-2 text-accent-fg" />
+              Suggestions
+            </h2>
+            {!loaded ? (
+              <div className="space-y-2.5" aria-busy="true">
+                <span className="sr-only">Loading suggestions...</span>
+                {[0, 1].map((i) => (
+                  <div key={i} className="rounded-2xl border border-line bg-surface p-3 flex items-center justify-between">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <Skeleton className="size-8 rounded-lg shrink-0" />
+                      <div className="space-y-2">
+                        <Skeleton className="h-4 w-28" />
+                        <Skeleton className="h-3 w-36 bg-surface-2" />
+                      </div>
+                    </div>
+                    <Skeleton className="h-[26px] w-20 rounded-full" />
+                  </div>
+                ))}
+              </div>
+            ) : failed.plans ? (
+              <ErrorState compact title="Couldn't load suggestions." onRetry={retryFailed} />
+            ) : plans.length === 0 ? (
+              <p className="text-xs text-fg-3">No suggestions right now.</p>
+            ) : (
+              <div className="space-y-2.5">
+                {plans.map((plan) => {
+                  const discountedPrice = plan.priceKobo;
+                  const vip = isVipPlan(plan);
+                  const add = () =>
+                    addItem({
+                      id: plan.id,
+                      name: plan.title,
+                      priceKobo: plan.priceKobo,
+                      type: 'plan',
+                      premium: vip,
+                      icon: planIconName(plan),
+                    });
+                  return (
+                    <Card
+                      key={plan.id}
+                      role="button"
+                      tabIndex={0}
+                      aria-label={`Add ${plan.title} to cart`}
+                      onClick={add}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          add();
+                        }
+                      }}
+                      className={cn(
+                        'hover:border-line-strong hover:bg-surface-2 active:bg-surface-2 transition-colors cursor-pointer p-3 group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-fg',
+                        vip && 'vip-surface',
+                      )}
+                    >
+                      <div className="flex items-center justify-between gap-3">
+                        <PlanIcon plan={plan} size="sm" className="self-center shrink-0" />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <p className="text-sm font-semibold text-fg truncate">
+                              {plan.title}
+                            </p>
+                            {vip && <VipBadge />}
+                          </div>
+                          <p className="text-xs text-fg-2 mt-0.5 truncate">
+                            {plan.durationValue} {plan.durationUnit?.toLowerCase()} · Tap to add to cart
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2.5 shrink-0">
+                          <span className="font-mono text-sm font-semibold text-fg inline-flex items-baseline gap-1">
+                            <span>₦</span>
+                            <span>{(discountedPrice / 100).toLocaleString('en-NG')}</span>
+                          </span>
+                          <div className="p-1 rounded-md bg-surface-2 group-hover:bg-accent group-hover:text-on-accent text-fg-2 transition-colors">
+                            <Plus className="w-3.5 h-3.5" />
+                          </div>
+                        </div>
+                      </div>
+                    </Card>
+                  );
+                })}
+              </div>
+            )}
+          </motion.div>
         )}
 
         {/* Recent Purchases */}
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.2 }}
-          className="mb-6"
-        >
-          <h2 className="font-display text-sm font-semibold text-fg mb-3 flex items-center">
-            <Receipt className="w-4 h-4 mr-2 text-accent-fg" />
-            Recent Purchases
-          </h2>
-          {!loaded ? (
-            <div className="space-y-2.5" aria-busy="true">
-              <span className="sr-only">Loading your purchases...</span>
-              {[0, 1, 2].map((i) => (
-                <div key={i} className="rounded-2xl border border-line bg-surface p-3 flex items-center justify-between">
-                  <div className="space-y-2">
-                    <Skeleton className="h-4 w-28" />
-                    <Skeleton className="h-3 w-44 bg-surface-2" />
-                  </div>
-                  <Skeleton className="h-[22px] w-24 rounded-full" />
-                </div>
-              ))}
-            </div>
-          ) : failed.purchases ? (
-            <ErrorState compact title="Couldn't load your purchases." onRetry={retryFailed} />
-          ) : purchases.length > 0 ? (
-            <div className="space-y-2.5">
-              {purchases.slice(0, 3).map((purchase) => {
-                const badge = getPurchaseBadge(purchase);
-                return (
-                  <Link key={purchase.id} href="/activity" className="block rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-fg">
-                    <Card className="hover:border-line-strong hover:bg-surface-2 active:bg-surface-2 transition-colors cursor-pointer p-3">
-                      <div className="flex items-center justify-between gap-3">
-                        <PlanIcon plan={purchase.plan ?? {}} size="sm" className="self-start" />
-                        <div className="min-w-0 flex-1">
-                          <p className="text-sm font-semibold text-fg truncate">
-                            {purchase.plan?.title || 'Unknown Plan'}
-                          </p>
-                          <p className="text-xs text-fg-2 mt-0.5 truncate">
-                            {formatDateSafe(purchase.createdAt, 'MMM d, yyyy · h:mm a')}
-                            {purchase.paymentReference ? ` · Ref: ${purchase.paymentReference}` : ''}
-                          </p>
-                          {purchase.status === 'REJECTED' && (
-                            <>
-                              <p className="text-xs text-danger mt-1 line-clamp-1">
-                                {purchase.rejectionReason || 'Verification failed'}
-                              </p>
-                              <p className="text-xs font-medium text-fg-2 mt-0.5">Tap to see what to do</p>
-                            </>
-                          )}
-                          {purchase.status === 'AWAITING_RECEIPT' && (
-                            <p className="text-xs text-fg-2 mt-1">No receipt yet. Upload it in Activity.</p>
-                          )}
-                        </div>
-                        <Badge variant={badge.variant} className="shrink-0">
-                          {badge.label}
-                        </Badge>
-                      </div>
-                    </Card>
-                  </Link>
-                );
-              })}
-            </div>
-          ) : (
-            <Card className="p-4 text-center">
-              <p className="text-xs text-fg-3 font-medium">No recent purchases</p>
-            </Card>
-          )}
-        </motion.div>
-
-        {/* Suggestions */}
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.3 }}
           className="mb-6"
         >
-          <h2 className="font-display text-sm font-semibold text-fg mb-2 flex items-center">
-            <Zap className="w-4 h-4 mr-2 text-accent-fg" />
-            Suggestions
-          </h2>
-          <p className="text-xs text-fg-2 mb-3">
-            Based on your activity recently, these are the plans we suggest for you.
-          </p>
-          {!loaded ? (
-            <div className="grid grid-cols-2 gap-3" aria-busy="true">
-              {[0, 1].map((i) => (
-                <div key={i} className="rounded-2xl border border-line bg-surface p-3.5 space-y-3">
-                  <Skeleton className="h-4 w-24" />
-                  <Skeleton className="h-3 w-14 bg-surface-2" />
-                  <Skeleton className="h-5 w-20" />
-                </div>
-              ))}
-            </div>
-          ) : failed.plans ? (
-            <ErrorState compact title="Couldn't load suggestions." onRetry={retryFailed} />
-          ) : plans.length === 0 ? (
-            <p className="text-xs text-fg-3">No suggestions right now.</p>
-          ) : (
-            <div className="grid grid-cols-2 gap-3">
-              {plans.map((plan) => {
-                const discountedPrice = plan.priceKobo;
-                const vip = isVipPlan(plan);
-                const add = () =>
-                  addItem({
-                    id: plan.id,
-                    name: plan.title,
-                    priceKobo: plan.priceKobo,
-                    type: 'plan',
-                    premium: vip,
-                    icon: planIconName(plan),
-                  });
-                return (
-                  <Card
-                    key={plan.id}
-                    role="button"
-                    tabIndex={0}
-                    aria-label={`Add ${plan.title} to cart`}
-                    onClick={add}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        add();
-                      }
-                    }}
-                    className={cn(
-                      'hover:border-line-strong hover:bg-surface-2 active:scale-[0.98] transition-[background-color,border-color,transform] cursor-pointer flex flex-col justify-between group p-3.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-fg',
-                      vip && 'vip-surface',
-                    )}
-                  >
-                    <div>
-                      <PlanIcon plan={plan} size="sm" className="mb-2" />
-                      <div className="flex items-start justify-between gap-1 mb-1">
-                        <p className="text-sm font-semibold text-fg">
-                          {plan.title}
-                        </p>
-                        <div className="p-1 rounded-md bg-surface-2 group-hover:bg-accent group-hover:text-on-accent text-fg-2 transition-colors shrink-0">
-                          <Plus className="w-3.5 h-3.5" />
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="font-display text-sm font-semibold text-fg flex items-center">
+              <Receipt className="w-4 h-4 mr-2 text-accent-fg" />
+              Recent Purchases
+            </h2>
+            <button
+              type="button"
+              onClick={() => setPurchasesCollapsed((prev) => !prev)}
+              className="p-1 -mr-1 rounded-lg text-fg-3 hover:text-fg hover:bg-surface-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-fg"
+              aria-label={purchasesCollapsed ? 'Expand recent purchases' : 'Collapse recent purchases'}
+              aria-expanded={!purchasesCollapsed}
+            >
+              <ChevronDown
+                className={cn(
+                  'w-4 h-4 transition-transform duration-200',
+                  purchasesCollapsed ? '-rotate-90' : 'rotate-0',
+                )}
+              />
+            </button>
+          </div>
+          {!purchasesCollapsed && (
+            !loaded ? (
+              <div className="space-y-2.5" aria-busy="true">
+                <span className="sr-only">Loading your purchases...</span>
+                {[0, 1, 2].map((i) => (
+                  <div key={i} className="rounded-2xl border border-line bg-surface p-3 flex items-center justify-between">
+                    <div className="space-y-2">
+                      <Skeleton className="h-4 w-28" />
+                      <Skeleton className="h-3 w-44 bg-surface-2" />
+                    </div>
+                    <Skeleton className="h-[22px] w-24 rounded-full" />
+                  </div>
+                ))}
+              </div>
+            ) : failed.purchases ? (
+              <ErrorState compact title="Couldn't load your purchases." onRetry={retryFailed} />
+            ) : purchases.length > 0 ? (
+              <div className="space-y-2.5">
+                {purchases.slice(0, 3).map((purchase) => {
+                  const badge = getPurchaseBadge(purchase);
+                  return (
+                    <Link key={purchase.id} href="/activity" className="block rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-fg">
+                      <Card className="hover:border-line-strong hover:bg-surface-2 active:bg-surface-2 transition-colors cursor-pointer p-3">
+                        <div className="flex items-center justify-between gap-3">
+                          <PlanIcon plan={purchase.plan ?? {}} size="sm" className="self-start" />
+                          <div className="min-w-0 flex-1">
+                            <p className="text-sm font-semibold text-fg truncate">
+                              {purchase.plan?.title || 'Unknown Plan'}
+                            </p>
+                            <p className="text-xs text-fg-2 mt-0.5 truncate">
+                              {formatDateSafe(purchase.createdAt, 'MMM d, yyyy · h:mm a')}
+                              {purchase.paymentReference ? ` · Ref: ${purchase.paymentReference}` : ''}
+                            </p>
+                            {purchase.status === 'REJECTED' && (
+                              <>
+                                <p className="text-xs text-danger mt-1 line-clamp-1">
+                                  {purchase.rejectionReason || 'Verification failed'}
+                                </p>
+                                <p className="text-xs font-medium text-fg-2 mt-0.5">Tap to see what to do</p>
+                              </>
+                            )}
+                            {purchase.status === 'AWAITING_RECEIPT' && (
+                              <p className="text-xs text-fg-2 mt-1">Awaiting bank transfer confirmation.</p>
+                            )}
+                          </div>
+                          <Badge variant={badge.variant} className="shrink-0">
+                            {badge.label}
+                          </Badge>
                         </div>
-                      </div>
-                      {vip && <VipBadge className="mb-1.5" />}
-                      <p className="text-xs text-fg-2 mb-2">
-                        {plan.durationValue} {plan.durationUnit?.toLowerCase()}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="font-mono text-base font-semibold text-fg">{formatKobo(discountedPrice)}</p>
-                      <p className="text-[11px] text-fg-3 mt-0.5 group-hover:text-accent-fg transition-colors">
-                        Tap to add to cart
-                      </p>
-                    </div>
-                  </Card>
-                );
-              })}
-            </div>
+                      </Card>
+                    </Link>
+                  );
+                })}
+              </div>
+            ) : (
+              <Card className="p-4 text-center">
+                <p className="text-xs text-fg-3 font-medium">No recent purchases</p>
+              </Card>
+            )
           )}
         </motion.div>
 

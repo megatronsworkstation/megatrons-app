@@ -14,6 +14,7 @@ import {
   PlanTypeToggle,
   cartLineFor,
   contactAboutCustomPackage,
+  planPriceLabel,
   toCatalogPlans,
 } from "@/components/plans/PlanCard";
 import { PlanType, Plan } from "@/types";
@@ -83,44 +84,47 @@ export default function CatalogPage() {
       )}
       {status === 'ready' && (
         <div className="grid gap-3">
-          {filteredPlans.map((plan, index) => (
-            <PlanCard
-              key={plan.id}
-              plan={plan}
-              index={index}
-              expanded={expandedPlanId === plan.id}
-              onToggle={() => setExpandedPlanId(expandedPlanId === plan.id ? null : plan.id)}
-              action={
-                isAuthenticated ? (
-                  <Button
-                    size="sm"
-                    className="shrink-0"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      if (plan.id === CUSTOM_PACKAGE_ID) {
-                        contactAboutCustomPackage();
-                        return;
-                      }
-                      addItem(cartLineFor(plan));
-                    }}
-                  >
-                    Book
-                  </Button>
-                ) : (
-                  <Button
-                    asChild
-                    size="sm"
-                    className="shrink-0"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <Link href="/sign-in">
-                      Get Started
-                    </Link>
-                  </Button>
-                )
-              }
-            />
-          ))}
+          {filteredPlans.map((plan, index) => {
+            const priceText = planPriceLabel(plan);
+            return (
+              <PlanCard
+                key={plan.id}
+                plan={plan}
+                index={index}
+                expanded={expandedPlanId === plan.id}
+                onToggle={() => setExpandedPlanId(expandedPlanId === plan.id ? null : plan.id)}
+                action={
+                  isAuthenticated ? (
+                    <Button
+                      size="sm"
+                      className="shrink-0 font-mono font-semibold"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (plan.id === CUSTOM_PACKAGE_ID) {
+                          contactAboutCustomPackage();
+                          return;
+                        }
+                        addItem(cartLineFor(plan));
+                      }}
+                    >
+                      {priceText}
+                    </Button>
+                  ) : (
+                    <Button
+                      asChild
+                      size="sm"
+                      className="shrink-0 font-mono font-semibold"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <Link href="/sign-in">
+                        {priceText}
+                      </Link>
+                    </Button>
+                  )
+                }
+              />
+            );
+          })}
 
           {filteredPlans.length === 0 && (
             <EmptyState icon={SearchX} title="No plans found for this category." />

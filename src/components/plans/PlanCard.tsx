@@ -83,6 +83,59 @@ export function contactAboutCustomPackage() {
   window.open(whatsappLink("Hi, I'd like to arrange a Custom Package at Megatron's Workstation."), '_blank', 'noopener,noreferrer');
 }
 
+/** Formats the duration string as "Duration: 4 hours", "Duration: 1 day", etc. */
+export function formatPlanDurationText(plan: Plan): string {
+  if (plan.id === CUSTOM_PACKAGE_ID || plan.durationLabel?.toLowerCase() === 'custom') {
+    return 'Duration: Custom';
+  }
+  if (plan.durationValue && plan.durationUnit) {
+    const isPlural = plan.durationValue !== 1;
+    let unit = plan.durationUnit.toLowerCase().replace(/s$/, '');
+    if (unit === 'hour') unit = isPlural ? 'hours' : 'hour';
+    else if (unit === 'day') unit = isPlural ? 'days' : 'day';
+    else if (unit === 'week') unit = isPlural ? 'weeks' : 'week';
+    else if (unit === 'month') unit = isPlural ? 'months' : 'month';
+    else unit = isPlural ? `${unit}s` : unit;
+    return `Duration: ${plan.durationValue} ${unit}`;
+  }
+  if (plan.durationLabel) {
+    if (plan.durationLabel.toLowerCase().startsWith('duration:')) {
+      return plan.durationLabel;
+    }
+    return `Duration: ${plan.durationLabel}`;
+  }
+  return '';
+}
+
+/** Returns only the duration value (e.g. "4 hours", "1 day", "Custom"). */
+export function getPlanDurationValue(plan: Plan): string {
+  if (plan.id === CUSTOM_PACKAGE_ID || plan.durationLabel?.toLowerCase() === 'custom') {
+    return 'Custom';
+  }
+  if (plan.durationValue && plan.durationUnit) {
+    const isPlural = plan.durationValue !== 1;
+    let unit = plan.durationUnit.toLowerCase().replace(/s$/, '');
+    if (unit === 'hour') unit = isPlural ? 'hours' : 'hour';
+    else if (unit === 'day') unit = isPlural ? 'days' : 'day';
+    else if (unit === 'week') unit = isPlural ? 'weeks' : 'week';
+    else if (unit === 'month') unit = isPlural ? 'months' : 'month';
+    else unit = isPlural ? `${unit}s` : unit;
+    return `${plan.durationValue} ${unit}`;
+  }
+  if (plan.durationLabel) {
+    return plan.durationLabel.replace(/^duration:\s*/i, '');
+  }
+  return '';
+}
+
+/** Formats the price text to be placed inside the purchase button. */
+export function planPriceLabel(plan: Plan): string {
+  if (plan.priceKobo === 0 || plan.id === CUSTOM_PACKAGE_ID) {
+    return 'Custom';
+  }
+  return `₦ ${(plan.priceKobo / 100).toLocaleString('en-NG')}`;
+}
+
 export function PlanTypeToggle({ value, onChange }: { value: PlanType; onChange: (type: PlanType) => void }) {
   return (
     <div className="bg-surface border border-line p-1 rounded-xl flex mb-6" role="group" aria-label="Plan type">
@@ -118,7 +171,7 @@ export function PlanCard({
   index: number;
   expanded: boolean;
   onToggle: () => void;
-  /** The Book / Get Started button. */
+  /** The purchase/price button. */
   action: React.ReactNode;
 }) {
   const vip = plan.type === 'vip';
@@ -137,7 +190,7 @@ export function PlanCard({
         tabIndex={0}
         aria-expanded={expanded}
         aria-controls={detailsId}
-        className="p-4 cursor-pointer flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between transition-colors hover:bg-surface-2/60 active:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-fg"
+        className="p-4 cursor-pointer flex flex-col gap-2.5 transition-colors hover:bg-surface-2/60 active:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-fg"
         onClick={onToggle}
         onKeyDown={(e) => {
           if (e.target !== e.currentTarget) return;
@@ -147,25 +200,28 @@ export function PlanCard({
           }
         }}
       >
-        <div className="flex-1 flex items-center gap-3">
-          <PlanIcon plan={planIconSource(plan)} />
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
-                <h3 className="font-display font-semibold text-fg">{plan.name}</h3>
-                {vip && <VipBadge />}
-              </div>
-              <ChevronDown className={`w-5 h-5 shrink-0 text-fg-3 transition-transform ${expanded ? 'rotate-180' : ''}`} />
+        {/* Row 1: icon, plan title, and chevron bar on one row */}
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0 flex-1">
+            <PlanIcon plan={planIconSource(plan)} className="shrink-0" />
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
+              <h3 className="font-display font-semibold text-fg truncate">{plan.name}</h3>
+              {vip && <VipBadge />}
             </div>
-            {plan.description && <p className="mt-0.5 text-xs text-fg-2 line-clamp-1">{plan.description}</p>}
           </div>
+          <ChevronDown
+            className={cn(
+              'w-5 h-5 shrink-0 text-fg-3 transition-transform duration-200',
+              expanded && 'rotate-180',
+            )}
+          />
         </div>
 
-        <div className="flex items-center justify-between sm:justify-end gap-4 mt-2 sm:mt-0">
-          <div className="text-left sm:text-right">
-            <div className="font-mono font-semibold text-fg">{plan.priceKobo === 0 ? 'Custom' : formatKobo(plan.priceKobo)}</div>
-            <div className="text-xs text-fg-3">{plan.durationLabel}</div>
-          </div>
+        {/* Row 2: duration and purchase button on the same line */}
+        <div className="flex items-center justify-between gap-4">
+          <p className="text-sm text-fg-3">
+            Duration: <span className="font-semibold text-fg">{getPlanDurationValue(plan)}</span>
+          </p>
           {action}
         </div>
       </div>
@@ -208,14 +264,17 @@ export function PlanListSkeleton() {
     <div className="grid gap-3" aria-busy="true">
       <span className="sr-only">Loading plans...</span>
       {[0, 1, 2].map((i) => (
-        <div key={i} className="rounded-2xl border border-line bg-surface p-4 space-y-4">
-          <Skeleton className="h-4 w-32" />
+        <div key={i} className="rounded-2xl border border-line bg-surface p-4 space-y-2.5">
           <div className="flex items-center justify-between">
-            <div className="space-y-2">
-              <Skeleton className="h-4 w-20" />
-              <Skeleton className="h-3 w-24 bg-surface-2" />
+            <div className="flex items-center gap-3">
+              <Skeleton className="size-8 rounded-lg" />
+              <Skeleton className="h-4 w-28" />
             </div>
-            <Skeleton className="h-9 w-20 rounded-[10px]" />
+            <Skeleton className="size-5 rounded" />
+          </div>
+          <div className="flex items-center justify-between">
+            <Skeleton className="h-4 w-28" />
+            <Skeleton className="h-8 w-20 rounded-[10px]" />
           </div>
         </div>
       ))}

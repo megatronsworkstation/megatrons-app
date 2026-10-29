@@ -1,13 +1,14 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { motion } from 'motion/react';
 import { useCart } from '@/context/CartContext';
 import { useAuth } from '@/context/AuthContext';
 import { errorMessage, formatKobo } from '@/lib/helpers';
 import { fetchApi, postFormWithProgress } from '@/lib/api';
 import { useOnline } from '@/lib/device';
-import { asReceiptFile, formatFileSize, RECEIPT_ACCEPT, RECEIPT_LIMITS, receiptFileError } from '@/lib/receipts';
+// No receipt file needed with automated Nomba bank verification
 import { cn } from '@/lib/utils';
 import { X, Plus, Minus, Copy, Check, CheckCircle, ArrowLeft, ShoppingCart, Upload, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -49,20 +50,8 @@ const iconButton =
 const stepperButton =
   'flex size-7 items-center justify-center rounded-md text-fg-2 transition-colors hover:bg-surface-3 hover:text-fg active:bg-surface-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-fg touch:size-11';
 
-/** A short burst from the success tick, in Megatron's colours. Skipped when the device asks for reduced motion. */
-function celebrate(from: HTMLElement | null) {
-  const rect = from?.getBoundingClientRect();
-  const origin = rect
-    ? { x: (rect.left + rect.width / 2) / window.innerWidth, y: (rect.top + rect.height / 2) / window.innerHeight }
-    : { x: 0.5, y: 0.4 };
-  return import('canvas-confetti').then(({ default: confetti }) => {
-    const base = { origin, zIndex: 200, disableForReducedMotion: true, colors: ['#aaff7e', '#1f7a35', '#f3ffeb', '#f5c56b'], scalar: 0.9 };
-    confetti({ ...base, particleCount: 70, spread: 70, startVelocity: 36, ticks: 160 });
-    setTimeout(() => confetti({ ...base, particleCount: 40, spread: 110, startVelocity: 24, ticks: 140 }), 220);
-  });
-}
-
 export function CartDrawer() {
+  const router = useRouter();
   const { user } = useAuth();
   const {
     isDrawerOpen,
@@ -81,13 +70,11 @@ export function CartDrawer() {
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [isPreparing, setIsPreparing] = useState(false);
   const [bankDetailsFailed, setBankDetailsFailed] = useState(false);
-  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
-  const [checkingFile, setCheckingFile] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [addOns, setAddOns] = useState<AddOn[] | null>(null);
   const [addOnsFailed, setAddOnsFailed] = useState(false);
   const successIconRef = useRef<HTMLDivElement>(null);
-  const isSubmitting = uploadProgress !== null;
 
   // Checkout state (only saved to DB on Finish)
   const [checkoutReference, setCheckoutReference] = useState('');
@@ -117,12 +104,6 @@ export function CartDrawer() {
     if (!isDrawerOpen || addOns || addOnsFailed) return;
     loadAddOns();
   }, [isDrawerOpen, addOns, addOnsFailed]);
-
-  // A purchase is done: a short celebration from the success tick.
-  useEffect(() => {
-    if (!isDrawerOpen || viewState !== 'success') return;
-    celebrate(successIconRef.current).catch(() => {});
-  }, [isDrawerOpen, viewState]);
 
   const closeDrawer = () => setIsDrawerOpen(false);
 
@@ -169,42 +150,25 @@ export function CartDrawer() {
     setViewState('checkout');
   };
 
-  // Step 2: Customer selects receipt file (does not submit yet)
-  const handleFileChosen = async (file: File) => {
-    setCheckingFile(true);
-    setError(null);
-    const problem = await receiptFileError(file);
-    setCheckingFile(false);
-    setError(problem);
-    setSelectedFile(problem ? null : file);
-  };
-
-  // Step 3: Customer clicks "Finish Order" to atomically create purchases and upload receipt
+  // Step 2: Customer clicks to place order and wait for automated Nomba bank verification
   const handleFinishOrder = async () => {
-    if (!selectedFile) {
-      setError('Please upload your bank receipt to complete your purchase.');
-      return;
-    }
-
-    setUploadProgress(0);
+    setIsSubmitting(true);
     setError(null);
     try {
-      // Passes and add-ons are all plans: every item in the cart is part of the order.
       const orderItems = items.filter((i) => i.type === 'plan' || i.type === 'misc');
-      const formData = new FormData();
-      formData.append('receipt', asReceiptFile(selectedFile));
-      formData.append(
-        'items',
-        JSON.stringify(orderItems.map((i) => ({ planId: i.id, quantity: i.quantity }))),
-      );
-      formData.append('paymentReference', checkoutReference);
-
-      const res = await postFormWithProgress<{
+      const res = await fetchApi<{
         paymentReference: string;
         totalAmountKobo: number;
         paymentInstructions: PaymentInstructions;
         purchases: PurchaseResult[];
-      }>('/purchases/checkout', formData, setUploadProgress, { 'Idempotency-Key': idempotencyKey });
+      }>('/purchases/checkout', {
+        method: 'POST',
+        headers: { 'Idempotency-Key': idempotencyKey },
+        body: JSON.stringify({
+          items: orderItems.map((i) => ({ planId: i.id, quantity: i.quantity })),
+          paymentReference: checkoutReference,
+        }),
+      });
 
       setPurchases(res.purchases || []);
       setViewState('success');
@@ -212,17 +176,15 @@ export function CartDrawer() {
     } catch (err) {
       setError(errorMessage(err, 'Failed to complete order. Please try again.'));
     } finally {
-      setUploadProgress(null);
+      setIsSubmitting(false);
     }
   };
-
   const handleCopy = (field: string, text: string) => {
     navigator.clipboard?.writeText(text).catch(() => {});
     setCopiedField(field);
     setTimeout(() => setCopiedField(null), 2000);
   };
 
-  const chooseReceipt = () => document.getElementById('order-receipt-input')?.click();
   const footer = 'p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] border-t border-line bg-surface shrink-0';
 
   const renderContent = () => {
@@ -239,9 +201,9 @@ export function CartDrawer() {
             >
               <CheckCircle className="w-8 h-8 text-on-accent" />
             </motion.div>
-            <h1 className="font-display text-xl font-semibold text-fg mb-2">Receipt Submitted!</h1>
+            <h1 className="font-display text-xl font-semibold text-fg mb-2">Payment Submitted!</h1>
             <p className="text-fg-2 text-sm max-w-sm">
-              Your receipt is under review. Your purchase will be ready for check-in once payment is verified.
+              Your payment is awaiting confirmation. Your purchase will be ready for check-in once verified.
             </p>
           </div>
 
@@ -276,9 +238,10 @@ export function CartDrawer() {
                 setSelectedFile(null);
                 setPaymentInstructions(null);
                 setCheckoutReference('');
+                router.push('/dashboard');
               }}
             >
-              Done
+              Back to Home
             </Button>
           </div>
         </div>
@@ -388,71 +351,24 @@ export function CartDrawer() {
               </section>
             )}
 
-            {/* Single Consolidated Receipt Upload */}
+            {/* Automated Verification Notice */}
             <section>
-              <h3 className="font-display text-sm font-semibold text-fg mb-1">Upload Receipt</h3>
-              <p className="text-xs text-fg-2 mb-3">After making the transfer, upload your bank receipt to complete your purchase.</p>
-
-              <input
-                id="order-receipt-input"
-                type="file"
-                accept={RECEIPT_ACCEPT}
-                className="hidden"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (file) handleFileChosen(file);
-                  e.target.value = '';
-                }}
-              />
-
-              {selectedFile ? (
-                <div className="bg-surface border border-line rounded-xl p-4 space-y-3">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-10 h-10 rounded-lg bg-success-soft flex items-center justify-center text-success shrink-0">
-                        <CheckCircle className="w-5 h-5" />
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-sm font-medium text-fg truncate">{selectedFile.name}</p>
-                        <p className="text-xs text-fg-3">
-                          {formatFileSize(selectedFile.size)} &bull; {isSubmitting ? 'Uploading' : error ? 'Not sent yet' : 'Ready to submit'}
-                        </p>
-                      </div>
-                    </div>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="text-xs px-2.5 shrink-0 ml-2"
-                      onClick={chooseReceipt}
-                      disabled={isSubmitting}
-                    >
-                      Change
-                    </Button>
+              <div className="bg-surface border border-line rounded-xl p-4 space-y-2">
+                <div className="flex items-start gap-3">
+                  <div className="w-8 h-8 rounded-full bg-accent-soft flex items-center justify-center text-accent-fg shrink-0 mt-0.5">
+                    <CheckCircle className="w-4 h-4" />
                   </div>
-                  {isSubmitting && <ProgressBar value={uploadProgress} label={uploadProgress >= 1 ? 'Creating your order...' : 'Uploading receipt'} />}
+                  <div>
+                    <h4 className="font-display text-sm font-semibold text-fg">Automated Payment Verification</h4>
+                    <p className="text-xs text-fg-2 mt-1">
+                      No receipt upload needed! After making your transfer with the reference above as the description, click below. Nomba will automatically verify your payment.
+                    </p>
+                  </div>
                 </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={chooseReceipt}
-                  disabled={checkingFile}
-                  className="w-full border border-dashed border-line-strong hover:border-accent-fg/60 hover:bg-surface-3/50 active:bg-surface-3 bg-surface-2 rounded-xl p-6 text-center cursor-pointer transition-colors group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-fg"
-                >
-                  <div className="w-12 h-12 rounded-full bg-surface border border-line flex items-center justify-center mx-auto mb-3 text-fg-2 group-hover:text-accent-fg transition-colors">
-                    {checkingFile ? <Loader2 className="w-5 h-5 animate-spin" /> : <Upload className="w-5 h-5" />}
-                  </div>
-                  <p className="text-sm font-medium text-fg">
-                    {checkingFile ? 'Checking File...' : 'Upload Bank Transfer Receipt'}
-                  </p>
-                  <p className="text-xs text-fg-3 mt-1">
-                    Click to browse {RECEIPT_LIMITS}
-                  </p>
-                </button>
-              )}
+              </div>
             </section>
-
             {error && (
-              <p role="alert" className="text-danger text-sm text-center">{selectedFile ? `Upload failed: ${error}` : error}</p>
+              <p role="alert" className="text-danger text-sm text-center">{error}</p>
             )}
           </div>
 
@@ -463,15 +379,15 @@ export function CartDrawer() {
             <Button
               size="lg"
               onClick={handleFinishOrder}
-              disabled={!selectedFile || isSubmitting || !online}
+              disabled={isSubmitting || !online}
               className="w-full"
             >
               {isSubmitting ? (
                 <><Loader2 className="animate-spin" /> Submitting Order...</>
-              ) : selectedFile ? (
-                error ? 'Try Again' : 'Finish Order'
+              ) : error ? (
+                'Try Again'
               ) : (
-                'Upload Receipt to Finish'
+                "I've Made the Transfer"
               )}
             </Button>
           </div>
