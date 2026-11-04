@@ -21,7 +21,7 @@ interface AuthContextType {
 	isInitializing: boolean;
 	/** The profile couldn't be loaded for a reason other than being signed out (offline, server down). */
 	authError: boolean;
-	loginWithGoogle: () => Promise<void>;
+	loginWithGoogle: (redirectTo?: string) => Promise<void>;
 	logout: () => Promise<void>;
 	refreshUser: () => Promise<void>;
 	updateProfile: (updates: Partial<UserProfile>) => Promise<void>;

@@ -18,7 +18,8 @@ import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
 import { useCustomerEventListener, useRealtime } from '@/context/RealtimeContext';
 import { useCart } from '@/context/CartContext';
-import { receiptOrders, ReceiptUploadCard } from '@/components/activity/ReceiptUploadCard';
+import { receiptOrders } from '@/components/activity/ReceiptUploadCard';
+import { CustomerReceiptButton } from '@/components/activity/ReceiptModal';
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/state';
 import { PlanIcon } from '@/components/ui/plan-icon';
 import type { ApiPurchase, Page, UsageSession } from '@/types/api';
@@ -81,7 +82,7 @@ function ActivitySessionCard({
       session.status === 'ACTIVE' &&
       session.effectiveStatus !== 'EXPIRED' &&
       session.effectiveStatus !== 'TERMINATED' &&
-      (!session.expiresAt || new Date(session.expiresAt).getTime() > Date.now());
+      (!session.expiresAt || session.effectiveStatus === 'ACTIVE');
     return (
       <Card className="hover:border-line-strong transition-colors">
         <CardContent className="p-3 sm:p-3.5 flex items-center justify-between gap-3">

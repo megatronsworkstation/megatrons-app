@@ -10,13 +10,43 @@ import { fetchApi, postFormWithProgress } from '@/lib/api';
 import { useOnline } from '@/lib/device';
 // No receipt file needed with automated Nomba bank verification
 import { cn } from '@/lib/utils';
-import { X, Plus, Minus, Copy, Check, CheckCircle, ArrowLeft, ShoppingCart, Upload, Loader2 } from 'lucide-react';
+import {
+  X,
+  Plus,
+  Minus,
+  Copy,
+  Check,
+  CheckCircle,
+  ArrowLeft,
+  ShoppingCart,
+  Upload,
+  Loader2,
+  Download,
+  ReceiptText,
+  User,
+  Star,
+  Sparkles,
+  Plug,
+  Coffee,
+  ArrowRight,
+  MapPin,
+  Wifi,
+  Receipt,
+  HelpCircle,
+  Clock,
+  ChevronDown,
+  Bell,
+  MessageCircle,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { ResponsiveSheet } from '@/components/ui/sheet';
 import { ErrorState, ProgressBar, Skeleton } from '@/components/ui/state';
 import { VipBadge } from '@/components/ui/vip';
 import { PlanIcon, planIconName } from '@/components/ui/plan-icon';
+import { receiptNumber } from '@/lib/receipts/format';
+import { whatsappLink } from '@/lib/contact';
 import type { ApiPlan, BusinessInfo, Page, PlanSnapshot } from '@/types/api';
 
 /** An add-on plan from the catalog (monitor, laptop): bought alongside a pass. */
@@ -50,6 +80,893 @@ const iconButton =
 const stepperButton =
   'flex size-7 items-center justify-center rounded-md text-fg-2 transition-colors hover:bg-surface-3 hover:text-fg active:bg-surface-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-fg touch:size-11';
 
+function ReceiptDrawerView({
+  purchaseId,
+  onClose,
+  onBack,
+  footerClassName,
+}: {
+  purchaseId: string;
+  onClose: () => void;
+  onBack: () => void;
+  footerClassName: string;
+}) {
+  const [file, setFile] = useState<File | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
+  const [receiptNo, setReceiptNo] = useState<number | null>(null);
+  const [loadError, setLoadError] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    let url: string | null = null;
+    fetch(`/api/receipts/${encodeURIComponent(purchaseId)}`)
+      .then(async (res) => {
+        if (!res.ok) throw new Error(String(res.status));
+        const noHeader = res.headers.get('X-Receipt-No');
+        const no = noHeader ? Number(noHeader) : null;
+        const blob = await res.blob();
+        if (!live) return;
+        const f = new File([blob], `${receiptNumber(no || 1)}.png`, { type: 'image/png' });
+        url = URL.createObjectURL(blob);
+        setReceiptNo(no);
+        setFile(f);
+        setPreview(url);
+      })
+      .catch(() => live && setLoadError(true));
+
+    return () => {
+      live = false;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [purchaseId]);
+
+  async function copyImage() {
+    if (!file) return;
+    setError(null);
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': file })]);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 3000);
+    } catch {
+      setError("Couldn't copy the image directly to your clipboard. Use Download instead.");
+    }
+  }
+
+  function download() {
+    if (!preview || !file) return;
+    const a = document.createElement('a');
+    a.href = preview;
+    a.download = file.name;
+    a.click();
+  }
+
+  return (
+    <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
+      <div className="px-6 pb-4 flex items-center justify-between border-b border-line shrink-0">
+        <div className="flex items-center gap-3">
+          <button
+            onClick={onBack}
+            aria-label="Back"
+            className={cn(iconButton, '-ml-1')}
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+          <div>
+            <h2 className="font-display text-xl font-semibold text-fg">Official Receipt</h2>
+            <p className="text-xs text-fg-3">
+              {receiptNo ? receiptNumber(receiptNo) : 'Megatrons Workstation'}
+            </p>
+          </div>
+        </div>
+        <button
+          onClick={onClose}
+          aria-label="Close"
+          className={iconButton}
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+
+      <div className="overflow-y-auto overscroll-contain flex-1 px-6 py-4 space-y-4">
+        <div className="flex justify-center rounded-2xl border border-line bg-surface-2 p-2 shadow-sm">
+          {preview ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={preview}
+              alt={receiptNo ? `Receipt ${receiptNumber(receiptNo)}` : 'Receipt preview'}
+              className="h-auto w-full max-w-sm rounded-xl shadow-md"
+            />
+          ) : (
+            <div className="flex flex-col items-center justify-center py-24 gap-3 text-fg-3">
+              {loadError ? (
+                <p className="text-sm text-danger">Couldn&apos;t generate receipt. Please try again.</p>
+              ) : (
+                <>
+                  <Loader2 className="w-6 h-6 animate-spin text-accent-fg" />
+                  <p className="text-sm">Generating official receipt…</p>
+                </>
+              )}
+            </div>
+          )}
+        </div>
+
+        {copied && (
+          <p role="status" className="rounded-lg bg-accent-soft p-3 text-xs font-medium text-accent-fg flex items-center gap-2">
+            <Check className="w-4 h-4" /> Receipt image copied to clipboard!
+          </p>
+        )}
+
+        {error && (
+          <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-xs text-destructive">
+            {error}
+          </p>
+        )}
+      </div>
+
+      <div className={footerClassName}>
+        <div className="grid grid-cols-2 gap-3">
+          <Button
+            variant="outline"
+            size="lg"
+            onClick={copyImage}
+            disabled={!file}
+            className="w-full flex items-center justify-center gap-2"
+          >
+            <Copy className="w-4 h-4" />
+            {copied ? 'Copied' : 'Copy Image'}
+          </Button>
+          <Button
+            variant="default"
+            size="lg"
+            onClick={download}
+            disabled={!file}
+            className="w-full flex items-center justify-center gap-2"
+          >
+            <Download className="w-4 h-4" />
+            Download
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+
+function VerificationCueView({
+  reference,
+  onViewGuide,
+  footerClassName,
+}: {
+  reference?: string;
+  onViewGuide: () => void;
+  footerClassName: string;
+}) {
+  const [copied, setCopied] = useState(false);
+
+  const copyRef = () => {
+    if (!reference) return;
+    navigator.clipboard?.writeText(reference);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  const steps = [
+    {
+      title: 'Transfer Sent',
+      desc: 'Narration reference generated and logged.',
+      status: 'complete' as const,
+    },
+    {
+      title: 'Automated Bank Verification',
+      desc: 'Listening for Nomba transfer credit webhook.',
+      status: 'active' as const,
+    },
+    {
+      title: 'Pass Activated',
+      desc: 'Pass activated & added to the check-in queue.',
+      status: 'pending' as const,
+    },
+    {
+      title: 'Front Desk Check-in',
+      desc: 'Show your screen or receipt upon arrival.',
+      status: 'pending' as const,
+    },
+  ];
+
+  return (
+    <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
+      <div className="overflow-y-auto overscroll-contain flex-1 px-6 py-5 space-y-6">
+        <div className="text-center space-y-2">
+          <div className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-warning/15 text-warning border border-warning/25 shadow-xs">
+            <Clock className="size-7 animate-pulse" />
+          </div>
+          <h3 className="font-display text-lg font-bold text-fg">Payment Verification</h3>
+          <p className="text-xs text-fg-2 max-w-xs mx-auto leading-relaxed">
+            We&apos;re verifying your bank transfer. Transfers are automatically confirmed via Nomba within 1–2 minutes.
+          </p>
+        </div>
+
+        {reference && (
+          <div className="rounded-xl border border-line bg-surface-2 p-3 flex items-center justify-between gap-3">
+            <div>
+              <div className="text-[11px] text-fg-3 uppercase tracking-wider font-semibold">Payment Reference</div>
+              <div className="font-mono text-sm font-bold text-fg mt-0.5">{reference}</div>
+            </div>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={copyRef}
+              className="gap-1.5 text-xs h-8"
+            >
+              {copied ? (
+                <>
+                  <Check className="size-3.5 text-success" />
+                  <span className="text-success font-medium">Copied</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="size-3.5" />
+                  <span>Copy</span>
+                </>
+              )}
+            </Button>
+          </div>
+        )}
+
+        <div className="space-y-4">
+          <h4 className="text-xs font-semibold text-fg-3 uppercase tracking-wider">Verification Stepper</h4>
+          <div className="space-y-4 relative pl-3 before:absolute before:left-[17px] before:top-2 before:bottom-2 before:w-0.5 before:bg-line">
+            {steps.map((step, idx) => (
+              <div key={idx} className="relative flex items-start gap-3">
+                <div
+                  className={cn(
+                    'flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-bold transition-all relative z-10',
+                    step.status === 'complete' && 'bg-success text-on-accent ring-4 ring-surface',
+                    step.status === 'active' && 'bg-warning text-on-accent animate-pulse ring-4 ring-surface shadow-xs',
+                    step.status === 'pending' && 'bg-surface-3 text-fg-3 ring-4 ring-surface border border-line',
+                  )}
+                >
+                  {step.status === 'complete' ? (
+                    <Check className="size-3.5" />
+                  ) : step.status === 'active' ? (
+                    <Loader2 className="size-3.5 animate-spin" />
+                  ) : (
+                    <span>{idx + 1}</span>
+                  )}
+                </div>
+                <div className="pt-0.5 min-w-0">
+                  <p
+                    className={cn(
+                      'text-xs font-semibold leading-tight',
+                      step.status === 'complete' && 'text-success',
+                      step.status === 'active' && 'text-warning font-bold',
+                      step.status === 'pending' && 'text-fg-3',
+                    )}
+                  >
+                    {step.title}
+                  </p>
+                  <p className="text-[11px] text-fg-2 mt-0.5 leading-snug">{step.desc}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-line bg-surface p-3 text-xs text-fg-2 leading-relaxed space-y-1">
+          <p className="font-semibold text-fg">Already at the workstation?</p>
+          <p className="text-fg-3">
+            Front desk staff can also look up your payment reference manually on their console to check you in instantly.
+          </p>
+        </div>
+      </div>
+
+      <div className={footerClassName}>
+        <div className="grid grid-cols-2 gap-3">
+          <a
+            href={whatsappLink(`Hi Megatron's team, I just made a transfer with reference ${reference || ''}`)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center justify-center gap-2 rounded-xl border border-line bg-surface-2 hover:bg-surface-3 active:bg-surface-3 py-2.5 px-3 text-xs font-semibold text-fg transition-colors touch:min-h-11"
+          >
+            <MessageCircle className="w-4 h-4 text-success" />
+            <span>WhatsApp Desk</span>
+          </a>
+          <Button
+            variant="default"
+            onClick={onViewGuide}
+            className="gap-1.5 text-xs font-semibold touch:min-h-11"
+          >
+            <span>Workspace Guide</span>
+            <ArrowRight className="w-3.5 h-3.5" />
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function WorkspaceCueView({
+  footerClassName,
+}: {
+  footerClassName: string;
+}) {
+  const [wifiCopied, setWifiCopied] = useState(false);
+  const [pinging, setPinging] = useState(false);
+  const [pingSuccess, setPingSuccess] = useState(false);
+  const [pingCooldown, setPingCooldown] = useState(0);
+
+  useEffect(() => {
+    if (pingCooldown <= 0) return;
+    const timer = setInterval(() => {
+      setPingCooldown((prev) => Math.max(0, prev - 1));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [pingCooldown]);
+
+  const copyWifiPassword = async (e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    try {
+      await navigator.clipboard.writeText('Abiodun120@');
+      setWifiCopied(true);
+      setTimeout(() => setWifiCopied(false), 2500);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handlePingStaff = async () => {
+    if (pinging || pingCooldown > 0) return;
+    setPinging(true);
+    try {
+      await fetchApi<{ ok: boolean }>('/me/ping', { method: 'POST' });
+      setPingSuccess(true);
+      setPingCooldown(30);
+      setTimeout(() => setPingSuccess(false), 4000);
+    } catch (err) {
+      console.error('Failed to ping staff:', err);
+    } finally {
+      setPinging(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
+      <div className="overflow-y-auto overscroll-contain flex-1 px-6 py-4 space-y-3">
+        <h3 className="font-display text-sm font-semibold text-fg leading-snug">
+          Your session is active, here is your setup checklist:
+        </h3>
+
+        <ul className="space-y-4 pt-1.5">
+          {/* Find an empty table */}
+          <li className="flex items-start gap-3 text-xs text-fg leading-relaxed">
+            <MapPin className="w-4 h-4 text-accent-fg shrink-0 mt-0.5" />
+            <span>Find an empty table and settle in (basic hall or VIP hall)</span>
+          </li>
+
+          {/* Request power extension or fan */}
+          <li className="flex items-start gap-3 text-xs text-fg leading-relaxed">
+            <Plug className="w-4 h-4 text-accent-fg shrink-0 mt-0.5" />
+            <span>Request a power extension or fan if you need one</span>
+          </li>
+
+          {/* Connect to starlink */}
+          <li className="flex items-start gap-3 text-xs text-fg leading-relaxed">
+            <Wifi className="w-4 h-4 text-accent-fg shrink-0 mt-0.5" />
+            <span>
+              Connect to our Starlink internet (<strong>Megatron&apos;s Workstation 2</strong>) with password{' '}
+              <span className="font-mono font-semibold text-accent-fg">Abiodun120@</span>
+              <button
+                type="button"
+                onClick={copyWifiPassword}
+                aria-label="Copy Wi-Fi password"
+                title="Copy password"
+                className="inline-flex items-center align-middle ml-1.5 p-1 rounded-md text-fg-3 hover:text-fg hover:bg-surface-2 transition-colors cursor-pointer"
+              >
+                {wifiCopied ? (
+                  <Check className="w-3.5 h-3.5 text-success" />
+                ) : (
+                  <Copy className="w-3.5 h-3.5" />
+                )}
+              </button>
+              {wifiCopied && (
+                <span className="ml-1 text-[11px] font-medium text-success animate-fade-in">
+                  Copied!
+                </span>
+              )}
+            </span>
+          </li>
+
+          {/* Plan package */}
+          <li className="flex items-start gap-3 text-xs text-fg leading-relaxed">
+            <Coffee className="w-4 h-4 text-accent-fg shrink-0 mt-0.5" />
+            <span>
+              Ask for your plan package (bottled water for basic, coffee and biscuit for VIP treatment)
+            </span>
+          </li>
+        </ul>
+      </div>
+
+      <div className={footerClassName}>
+        {pingSuccess && (
+          <div className="mb-3 rounded-xl bg-success-soft px-3 py-2 text-xs font-medium text-success flex items-center gap-1.5 animate-fade-in">
+            <Check className="size-4 shrink-0" />
+            <span>Front desk notified! Staff attention has been called.</span>
+          </div>
+        )}
+        <div className="grid grid-cols-2 gap-3">
+          <a
+            href={whatsappLink("Hi Megatron's team, I'm at the workspace and need assistance.")}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center justify-center gap-2 rounded-xl border border-line bg-surface-2 hover:bg-surface-3 active:bg-surface-3 py-2.5 px-3 text-xs font-semibold text-fg transition-colors touch:min-h-11"
+          >
+            <MessageCircle className="w-4 h-4 text-success" />
+            <span>WhatsApp Us</span>
+          </a>
+
+          <Button
+            type="button"
+            variant="default"
+            disabled={pinging || pingCooldown > 0}
+            onClick={handlePingStaff}
+            className="gap-2 text-xs font-semibold touch:min-h-11"
+          >
+            {pinging ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span>Calling...</span>
+              </>
+            ) : pingCooldown > 0 ? (
+              <>
+                <Check className="w-4 h-4 text-on-accent" />
+                <span>Pinged ({pingCooldown}s)</span>
+              </>
+            ) : (
+              <>
+                <Bell className="w-4 h-4" />
+                <span>Ping Staff</span>
+              </>
+            )}
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ReviewCueView({
+  onClose,
+  footerClassName,
+}: {
+  onClose: () => void;
+  footerClassName: string;
+}) {
+  const router = useRouter();
+  const [rating, setRating] = useState<number>(5);
+  const [hoverRating, setHoverRating] = useState<number | null>(null);
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
+  const [comment, setComment] = useState('');
+  const [submitted, setSubmitted] = useState(false);
+
+  const tags = [
+    '⚡ High-Speed Wi-Fi',
+    '🤫 Quiet & Productive',
+    '❄️ Cold A/C',
+    '🪑 Comfortable Chairs',
+    '☕ Great Coffee/Tea',
+    '🤝 Helpful Staff',
+  ];
+
+  const toggleTag = (tag: string) => {
+    setSelectedTags((prev) =>
+      prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag],
+    );
+  };
+
+  const ratingLabels = ['', 'Poor', 'Fair', 'Good', 'Very Good', 'Amazing!'];
+
+  const handleSubmit = () => {
+    try {
+      const stored = localStorage.getItem('mg_reviews');
+      const list = stored ? JSON.parse(stored) : [];
+      list.push({
+        rating,
+        tags: selectedTags,
+        comment,
+        createdAt: new Date().toISOString(),
+      });
+      localStorage.setItem('mg_reviews', JSON.stringify(list));
+    } catch {
+      // ignore
+    }
+    setSubmitted(true);
+  };
+
+  if (submitted) {
+    return (
+      <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
+        <div className="flex-1 flex flex-col items-center justify-center p-6 text-center space-y-4">
+          <div className="size-16 rounded-full bg-accent text-on-accent flex items-center justify-center shadow-md">
+            <Check className="size-8" />
+          </div>
+          <div className="space-y-1">
+            <h3 className="font-display text-xl font-bold text-fg">Thank You!</h3>
+            <p className="text-xs text-fg-2 max-w-xs leading-relaxed">
+              We appreciate your feedback. It helps us keep Megatron&apos;s the best place to work and build.
+            </p>
+          </div>
+        </div>
+        <div className={footerClassName}>
+          <Button
+            variant="default"
+            size="lg"
+            className="w-full"
+            onClick={() => {
+              onClose();
+              router.push('/plans');
+            }}
+          >
+            Browse Passes
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
+      <div className="overflow-y-auto overscroll-contain flex-1 px-6 py-5 space-y-6">
+        <div className="text-center space-y-2">
+          <div className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-warning/15 text-warning border border-warning/25 shadow-xs">
+            <Star className="size-7 fill-warning" />
+          </div>
+          <h3 className="font-display text-lg font-bold text-fg">How was your session?</h3>
+          <p className="text-xs text-fg-2 max-w-xs mx-auto leading-relaxed">
+            Your workspace session has ended. We&apos;d love to know how your visit went!
+          </p>
+        </div>
+
+        <div className="flex flex-col items-center gap-2">
+          <div className="flex items-center gap-2">
+            {[1, 2, 3, 4, 5].map((star) => {
+              const active = (hoverRating ?? rating) >= star;
+              return (
+                <button
+                  key={star}
+                  type="button"
+                  onClick={() => setRating(star)}
+                  onMouseEnter={() => setHoverRating(star)}
+                  onMouseLeave={() => setHoverRating(null)}
+                  className="p-1 rounded-lg transition-transform hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-fg"
+                  aria-label={`${star} star${star > 1 ? 's' : ''}`}
+                >
+                  <Star
+                    className={cn(
+                      'size-8 transition-colors',
+                      active ? 'text-warning fill-warning' : 'text-fg-3/40',
+                    )}
+                  />
+                </button>
+              );
+            })}
+          </div>
+          <span className="text-xs font-semibold text-fg-2">
+            {ratingLabels[hoverRating ?? rating]}
+          </span>
+        </div>
+
+        <div className="space-y-2">
+          <p className="text-xs font-semibold text-fg-3 uppercase tracking-wider text-center">
+            What went well?
+          </p>
+          <div className="flex flex-wrap gap-2 justify-center">
+            {tags.map((tag) => {
+              const isSelected = selectedTags.includes(tag);
+              return (
+                <button
+                  key={tag}
+                  type="button"
+                  onClick={() => toggleTag(tag)}
+                  className={cn(
+                    'px-3 py-1.5 rounded-full text-xs font-medium border transition-all cursor-pointer',
+                    isSelected
+                      ? 'bg-accent text-on-accent border-accent shadow-xs'
+                      : 'bg-surface-2 text-fg-2 border-line hover:border-line-hover hover:text-fg',
+                  )}
+                >
+                  {tag}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <label htmlFor="review-comment" className="text-xs font-semibold text-fg-3 uppercase tracking-wider">
+            Notes or suggestions (optional)
+          </label>
+          <textarea
+            id="review-comment"
+            rows={3}
+            value={comment}
+            onChange={(e) => setComment(e.target.value)}
+            placeholder="Tell us what you loved or what we can improve..."
+            className="w-full rounded-xl border border-line bg-surface p-3 text-xs text-fg placeholder:text-fg-3 focus:border-accent-fg focus:outline-none focus:ring-1 focus:ring-accent-fg resize-none"
+          />
+        </div>
+      </div>
+
+      <div className={footerClassName}>
+        <div className="grid grid-cols-2 gap-3">
+          <Button
+            variant="outline"
+            size="lg"
+            onClick={onClose}
+            className="w-full text-xs font-semibold"
+          >
+            Skip
+          </Button>
+          <Button
+            variant="default"
+            size="lg"
+            onClick={handleSubmit}
+            className="w-full text-xs font-semibold"
+          >
+            Submit Review
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SupportDrawerView({
+  onClose,
+  footerClassName,
+  hideHeader,
+}: {
+  onClose: () => void;
+  footerClassName: string;
+  hideHeader?: boolean;
+}) {
+  const [openIndex, setOpenIndex] = useState<number | null>(0);
+  const [wifiCopied, setWifiCopied] = useState(false);
+  const [pinging, setPinging] = useState(false);
+  const [pingSuccess, setPingSuccess] = useState(false);
+  const [pingCooldown, setPingCooldown] = useState(0);
+
+  useEffect(() => {
+    if (pingCooldown <= 0) return;
+    const timer = setInterval(() => {
+      setPingCooldown((prev) => Math.max(0, prev - 1));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [pingCooldown]);
+
+  const copyWifiPassword = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    try {
+      await navigator.clipboard.writeText('Abiodun120@');
+      setWifiCopied(true);
+      setTimeout(() => setWifiCopied(false), 2500);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handlePingStaff = async () => {
+    if (pinging || pingCooldown > 0) return;
+    setPinging(true);
+    try {
+      await fetchApi<{ ok: boolean }>('/me/ping', { method: 'POST' });
+      setPingSuccess(true);
+      setPingCooldown(30);
+      setTimeout(() => setPingSuccess(false), 4000);
+    } catch (err) {
+      console.error('Failed to ping staff:', err);
+    } finally {
+      setPinging(false);
+    }
+  };
+
+  const faqs = [
+    {
+      id: 'location',
+      icon: MapPin,
+      question: 'How do I locate the workspace?',
+      answer: (
+        <div className="space-y-1.5 text-xs text-fg-2 leading-relaxed">
+          <p>
+            Megatron&apos;s Workstation is conveniently located in Victoria Island, Lagos.
+            Look out for the prominent Megatron&apos;s signage at the main gate.
+          </p>
+          <p className="text-fg-3">
+            Secure on-site parking is provided for all members and visitors.
+          </p>
+        </div>
+      ),
+    },
+    {
+      id: 'wifi',
+      icon: Wifi,
+      question: "What's the Wi-Fi password?",
+      answer: (
+        <div className="space-y-2.5 text-xs text-fg-2 leading-relaxed">
+          <p>High-speed fiber connectivity is available across all workstation zones.</p>
+          <div className="rounded-xl border border-line bg-surface-2 p-2.5 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-[11px] text-fg-3 font-medium">Network: <span className="font-semibold text-fg">Megatron\'s Workstation 2</span></p>
+              <p className="text-[11px] text-fg-3 font-medium mt-0.5">Password: <span className="font-mono font-semibold text-accent-fg">Abiodun120@</span></p>
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={copyWifiPassword}
+              className="gap-1.5 text-xs shrink-0 h-8"
+            >
+              {wifiCopied ? (
+                <>
+                  <Check className="w-3.5 h-3.5 text-success" />
+                  <span className="text-success font-medium">Copied</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="w-3.5 h-3.5" />
+                  <span>Copy</span>
+                </>
+              )}
+            </Button>
+          </div>
+        </div>
+      ),
+    },
+    {
+      id: 'receipt',
+      icon: Receipt,
+      question: 'How do I check-in my receipt?',
+      answer: (
+        <div className="space-y-1.5 text-xs text-fg-2 leading-relaxed">
+          <p>
+            When you complete a plan purchase, transfers are verified automatically.
+            Once confirmed, your purchase appears with a <span className="font-semibold text-fg">Ready for Check-in</span> badge.
+          </p>
+          <p>
+            Simply present your active pass or the receipt on your phone to staff at the front desk when arriving, and you will be checked in immediately!
+          </p>
+        </div>
+      ),
+    },
+    {
+      id: 'hours',
+      icon: Clock,
+      question: 'What are your operating hours?',
+      answer: (
+        <div className="space-y-1.5 text-xs text-fg-2 leading-relaxed">
+          <p><span className="font-semibold text-fg">Monday – Friday:</span> 8:00 AM – 8:00 PM</p>
+          <p><span className="font-semibold text-fg">Saturday:</span> 9:00 AM – 6:00 PM</p>
+          <p className="text-fg-3">Closed on Sundays and designated public holidays.</p>
+        </div>
+      ),
+    },
+  ];
+
+  return (
+    <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
+      {/* Header */}
+      {!hideHeader && (
+        <div className="px-6 pb-4 flex items-center justify-between border-b border-line shrink-0">
+          <div className="flex items-center gap-2.5">
+            <div className="flex size-9 items-center justify-center rounded-xl bg-accent-soft text-accent-fg">
+              <HelpCircle className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="font-display text-lg sm:text-xl font-semibold text-fg">Support & FAQs</h2>
+              <p className="text-xs text-fg-3">Find quick answers or reach the front desk</p>
+            </div>
+          </div>
+          <button
+            onClick={onClose}
+            aria-label="Close"
+            className={iconButton}
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* Accordion FAQ Body */}
+      <div className="overflow-y-auto overscroll-contain flex-1 px-6 py-4 space-y-2.5">
+        {faqs.map((faq, index) => {
+          const isOpen = openIndex === index;
+          const Icon = faq.icon;
+          return (
+            <div
+              key={faq.id}
+              className="rounded-2xl border border-line bg-surface transition-colors overflow-hidden"
+            >
+              <button
+                type="button"
+                onClick={() => setOpenIndex(isOpen ? null : index)}
+                aria-expanded={isOpen}
+                className="w-full p-3.5 flex items-center justify-between gap-3 text-left hover:bg-surface-2 transition-colors cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-fg"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="flex size-7 items-center justify-center rounded-lg bg-surface-2 text-accent-fg shrink-0">
+                    <Icon className="w-4 h-4" />
+                  </div>
+                  <span className="text-sm font-semibold text-fg truncate">
+                    {faq.question}
+                  </span>
+                </div>
+                <ChevronDown
+                  className={cn(
+                    'w-4 h-4 text-fg-3 shrink-0 transition-transform duration-200',
+                    isOpen && 'rotate-180 text-fg',
+                  )}
+                />
+              </button>
+              {isOpen && (
+                <div className="px-3.5 pb-3.5 pt-1 border-t border-line/60 bg-surface-2/40 animate-fade-in">
+                  {faq.answer}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Footer */}
+      <div className={footerClassName}>
+        {pingSuccess && (
+          <div className="mb-3 rounded-xl bg-success-soft px-3 py-2 text-xs font-medium text-success flex items-center gap-1.5 animate-fade-in">
+            <Check className="size-4 shrink-0" />
+            <span>Front desk notified! Staff attention has been called.</span>
+          </div>
+        )}
+        <div className="grid grid-cols-2 gap-3">
+          <a
+            href={whatsappLink("Hi Megatron's team, I need assistance at the workstation.")}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center justify-center gap-2 rounded-xl border border-line bg-surface-2 hover:bg-surface-3 active:bg-surface-3 py-2.5 px-3 text-xs font-semibold text-fg transition-colors touch:min-h-11"
+          >
+            <MessageCircle className="w-4 h-4 text-success" />
+            <span>WhatsApp Us</span>
+          </a>
+
+          <Button
+            type="button"
+            variant="default"
+            disabled={pinging || pingCooldown > 0}
+            onClick={handlePingStaff}
+            className="gap-2 text-xs font-semibold touch:min-h-11"
+          >
+            {pinging ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span>Calling...</span>
+              </>
+            ) : pingCooldown > 0 ? (
+              <>
+                <Check className="w-4 h-4 text-on-accent" />
+                <span>Pinged ({pingCooldown}s)</span>
+              </>
+            ) : (
+              <>
+                <Bell className="w-4 h-4" />
+                <span>Ping Staff</span>
+              </>
+            )}
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function CartDrawer() {
   const router = useRouter();
   const { user } = useAuth();
@@ -62,12 +979,29 @@ export function CartDrawer() {
     addItem,
     viewState,
     setViewState,
+    drawerTab,
+    setDrawerTab,
+    activeCue,
+    setActiveCue,
+    openCue,
     resetCheckout,
     notifyOrderPlaced,
+    activeReceiptPurchaseId,
   } = useCart();
   const online = useOnline();
 
   const [copiedField, setCopiedField] = useState<string | null>(null);
+  const { updateProfile } = useAuth();
+  const [inlineName, setInlineName] = useState(user?.name || '');
+  const [inlinePhone, setInlinePhone] = useState(user?.phone || '');
+  const [savingInlineProfile, setSavingInlineProfile] = useState(false);
+  const [inlineProfileError, setInlineProfileError] = useState('');
+
+  useEffect(() => {
+    if (user?.name) setInlineName(user.name);
+    if (user?.phone) setInlinePhone(user.phone);
+  }, [user]);
+
   const [isPreparing, setIsPreparing] = useState(false);
   const [bankDetailsFailed, setBankDetailsFailed] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -171,8 +1105,8 @@ export function CartDrawer() {
       });
 
       setPurchases(res.purchases || []);
-      setViewState('success');
       notifyOrderPlaced();
+      openCue('verification');
     } catch (err) {
       setError(errorMessage(err, 'Failed to complete order. Please try again.'));
     } finally {
@@ -187,68 +1121,32 @@ export function CartDrawer() {
 
   const footer = 'p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] border-t border-line bg-surface shrink-0';
 
-  const renderContent = () => {
-        if (viewState === 'success') {
+  const renderGuideContent = () => {
+    if (activeCue === 'verification') {
       return (
-        <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
-          <div className="px-6 py-8 flex flex-col items-center text-center pb-6 shrink-0">
-            <motion.div
-              ref={successIconRef}
-              initial={{ scale: 0 }}
-              animate={{ scale: 1 }}
-              transition={{ type: "spring", bounce: 0.5 }}
-              className="w-16 h-16 bg-accent rounded-full flex items-center justify-center mb-4"
-            >
-              <CheckCircle className="w-8 h-8 text-on-accent" />
-            </motion.div>
-            <h1 className="font-display text-xl font-semibold text-fg mb-2">Payment Submitted!</h1>
-            <p className="text-fg-2 text-sm max-w-sm">
-              Your payment is awaiting confirmation. Your purchase will be ready for check-in once verified.
-            </p>
-          </div>
-
-          <div className="flex-1 overflow-y-auto overscroll-contain px-6 pb-6 space-y-3">
-             {purchases.map((p) => (
-                <motion.div
-                  initial={{ opacity: 0, x: -20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  key={p.id}
-                  className="bg-surface-2 border border-line p-4 rounded-xl flex items-center justify-between"
-                >
-                   <div className="flex items-center gap-4">
-                      <PlanIcon plan={p.plan ?? {}} />
-                      <div className="text-left">
-                         <div className="font-semibold text-fg text-sm line-clamp-1">{p.plan?.title || 'Workspace Pass'}</div>
-                         <div className="text-xs text-warning mt-0.5">Pending Verification</div>
-                      </div>
-                   </div>
-                </motion.div>
-             ))}
-          </div>
-
-          <div className={footer}>
-            <Button
-              variant="secondary"
-              size="lg"
-              className="w-full"
-              onClick={() => {
-                resetCheckout();
-                setIsDrawerOpen(false);
-                setPurchases([]);
-                setSelectedFile(null);
-                setPaymentInstructions(null);
-                setCheckoutReference('');
-                router.push('/dashboard');
-              }}
-            >
-              Back to Home
-            </Button>
-          </div>
-        </div>
+        <VerificationCueView
+          reference={checkoutReference || paymentInstructions?.paymentReference || purchases[0]?.paymentInstructions?.paymentReference}
+          onViewGuide={() => setActiveCue('workspace')}
+          footerClassName={footer}
+        />
       );
     }
+    if (activeCue === 'review') {
+      return (
+        <ReviewCueView
+          onClose={closeDrawer}
+          footerClassName={footer}
+        />
+      );
+    }
+    return (
+      <WorkspaceCueView
+        footerClassName={footer}
+      />
+    );
+  };
 
-    // Checkout view: show bank details and receipt upload
+  const renderCartTabContent = () => {
     if (viewState === 'checkout') {
       const pi = paymentInstructions;
 
@@ -400,13 +1298,6 @@ export function CartDrawer() {
     const miscItems = items.filter(i => i.type === 'misc');
     return (
       <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
-        <div className="px-6 pb-4 flex justify-between items-center border-b border-line shrink-0">
-          <h2 className="font-display text-xl font-semibold text-fg">Your Cart</h2>
-          <button onClick={closeDrawer} aria-label="Close cart" className={cn(iconButton, '-mr-1')}>
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
         {items.length === 0 ? (
           <div className="flex-1 flex flex-col items-center justify-center p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-center space-y-4 min-h-[40vh]">
             <div className="w-16 h-16 bg-surface-2 rounded-full flex items-center justify-center text-accent-fg">
@@ -544,15 +1435,76 @@ export function CartDrawer() {
               </div>
               {error && <p role="alert" className="text-danger text-xs mb-3 text-center">{error}</p>}
               {!user?.profileComplete ? (
-                <div className="space-y-3">
-                  <p className="text-xs text-warning text-center">Please complete your profile to checkout.</p>
+                <div className="space-y-3 rounded-2xl border border-line bg-surface-2/60 p-4">
+                  <div className="space-y-1">
+                    <p className="text-xs font-semibold text-fg flex items-center gap-1.5">
+                      <User className="w-3.5 h-3.5 text-accent-fg" />
+                      <span>Member Details Required</span>
+                    </p>
+                    <p className="text-[11px] text-fg-3 leading-snug">
+                      Please enter your name and phone number to proceed with your order.
+                    </p>
+                  </div>
+
+                  {inlineProfileError && (
+                    <p role="alert" className="text-danger text-[11px] font-medium">
+                      {inlineProfileError}
+                    </p>
+                  )}
+
+                  <div className="space-y-2">
+                    <Input
+                      type="text"
+                      placeholder="Full Name"
+                      value={inlineName}
+                      onChange={(e) => setInlineName(e.target.value)}
+                      className="h-9 text-xs bg-surface border-line"
+                    />
+                    <Input
+                      type="tel"
+                      placeholder="Phone Number (e.g. 0801 234 5678)"
+                      value={inlinePhone}
+                      onChange={(e) => setInlinePhone(e.target.value)}
+                      className="h-9 text-xs bg-surface border-line font-mono"
+                    />
+                  </div>
+
                   <Button
-                    variant="secondary"
+                    variant="default"
                     size="lg"
-                    onClick={() => { setIsDrawerOpen(false); window.location.href = '/profile'; }}
-                    className="w-full"
+                    disabled={savingInlineProfile}
+                    onClick={async () => {
+                      setInlineProfileError('');
+                      const trimmedN = inlineName.trim();
+                      const trimmedP = inlinePhone.trim();
+                      if (!trimmedN) {
+                        setInlineProfileError('Please enter your full name.');
+                        return;
+                      }
+                      if (!trimmedP || trimmedP.length < 9) {
+                        setInlineProfileError('Please enter a valid phone number (at least 9 digits).');
+                        return;
+                      }
+                      setSavingInlineProfile(true);
+                      try {
+                        await updateProfile({ name: trimmedN, phone: trimmedP });
+                        handleProceedToCheckout();
+                      } catch (e) {
+                        setInlineProfileError('Failed to save details. Please try again.');
+                      } finally {
+                        setSavingInlineProfile(false);
+                      }
+                    }}
+                    className="w-full gap-2 text-xs font-semibold"
                   >
-                    Complete Profile
+                    {savingInlineProfile ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>Saving details...</span>
+                      </>
+                    ) : (
+                      <span>Save Details & Checkout</span>
+                    )}
                   </Button>
                 </div>
               ) : bankDetailsFailed ? (
@@ -581,12 +1533,122 @@ export function CartDrawer() {
     );
   };
 
+  const renderContent = () => {
+    if (drawerTab === 'cart' && viewState === 'receipt' && activeReceiptPurchaseId) {
+      return (
+        <ReceiptDrawerView
+          purchaseId={activeReceiptPurchaseId}
+          onClose={closeDrawer}
+          onBack={() => {
+            if (items.length > 0) {
+              setViewState('cart');
+            } else {
+              closeDrawer();
+            }
+          }}
+          footerClassName={footer}
+        />
+      );
+    }
+
+    const itemCount = items.reduce((s, i) => s + i.quantity, 0);
+
+    return (
+      <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
+        {/* Top Segmented Tab Switcher */}
+        <div className="px-5 pt-3 pb-2.5 border-b border-line flex items-center justify-between gap-2 shrink-0 bg-surface">
+          <div className="flex items-center gap-1 bg-surface-2 p-1 rounded-xl border border-line text-xs font-medium">
+            <button
+              type="button"
+              onClick={() => setDrawerTab('cart')}
+              className={cn(
+                'px-2.5 py-1.5 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer',
+                drawerTab === 'cart'
+                  ? 'bg-surface text-fg shadow-xs font-semibold'
+                  : 'text-fg-3 hover:text-fg hover:bg-surface/50',
+              )}
+            >
+              <ShoppingCart className="w-3.5 h-3.5" />
+              <span>Cart</span>
+              {itemCount > 0 && (
+                <span className="min-w-4 h-4 px-1 rounded-full bg-accent text-on-accent text-[10px] font-bold flex items-center justify-center">
+                  {itemCount}
+                </span>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setDrawerTab('guide')}
+              className={cn(
+                'px-2.5 py-1.5 rounded-lg transition-all flex items-center gap-1.5 relative cursor-pointer',
+                drawerTab === 'guide'
+                  ? 'bg-surface text-fg shadow-xs font-semibold'
+                  : 'text-fg-3 hover:text-fg hover:bg-surface/50',
+              )}
+            >
+              {activeCue === 'verification' ? (
+                <Clock className="w-3.5 h-3.5 text-warning" />
+              ) : activeCue === 'review' ? (
+                <Star className="w-3.5 h-3.5 text-warning fill-warning" />
+              ) : (
+                <Sparkles className="w-3.5 h-3.5 text-accent-fg" />
+              )}
+              <span>
+                {activeCue === 'verification'
+                  ? 'Status'
+                  : activeCue === 'review'
+                  ? 'Review'
+                  : 'Guide'}
+              </span>
+              {activeCue && (
+                <span className="size-1.5 rounded-full bg-accent-fg" />
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setDrawerTab('support')}
+              className={cn(
+                'px-2.5 py-1.5 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer',
+                drawerTab === 'support'
+                  ? 'bg-surface text-fg shadow-xs font-semibold'
+                  : 'text-fg-3 hover:text-fg hover:bg-surface/50',
+              )}
+            >
+              <HelpCircle className="w-3.5 h-3.5" />
+              <span>FAQs</span>
+            </button>
+          </div>
+
+          <button
+            onClick={closeDrawer}
+            aria-label="Close drawer"
+            className={cn(iconButton, 'size-8 touch:size-10')}
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Tab Body */}
+        {drawerTab === 'guide' && renderGuideContent()}
+        {drawerTab === 'support' && (
+          <SupportDrawerView
+            onClose={closeDrawer}
+            footerClassName={footer}
+            hideHeader
+          />
+        )}
+        {drawerTab === 'cart' && renderCartTabContent()}
+      </div>
+    );
+  };
+
   return (
     <ResponsiveSheet
       open={isDrawerOpen}
-      // Closing mid-upload would hide the result of the order, so the sheet stays until it finishes.
       onClose={isSubmitting ? () => {} : closeDrawer}
-      title={viewState === 'checkout' ? 'Payment' : viewState === 'success' ? 'Order submitted' : 'Your cart'}
+      title="Megatrons Workstation"
       desktop="side"
     >
       {renderContent()}

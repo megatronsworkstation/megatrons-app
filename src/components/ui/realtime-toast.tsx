@@ -23,7 +23,7 @@ interface ToastProps {
 export function RealtimeToastContainer({ toasts, onDismiss }: ToastProps) {
   return (
     <div
-      className="fixed top-[max(1rem,env(safe-area-inset-top))] inset-x-0 sm:inset-x-auto sm:right-4 z-[110] flex flex-col gap-2.5 max-w-sm mx-auto sm:mx-0 px-4 sm:px-0 pointer-events-none"
+      className="fixed top-[max(1rem,env(safe-area-inset-top))] inset-x-0 z-[120] flex flex-col gap-2.5 max-w-lg mx-auto px-4 pointer-events-none"
       role="status"
       aria-live="polite"
     >
