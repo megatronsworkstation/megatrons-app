@@ -30,7 +30,7 @@ function signInErrorMessage(errCode: string | null): string {
 function SignInContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { loginWithGoogle, isAuthenticated } = useAuth();
+  const { loginWithGoogle, isAuthenticated, user } = useAuth();
   const [loading, setLoading] = useState(false);
   const online = useOnline();
   const [error, setError] = useState(() => signInErrorMessage(searchParams.get('error')));

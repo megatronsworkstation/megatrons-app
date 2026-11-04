@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Sparkles, SearchX } from "lucide-react";
 
@@ -30,6 +31,7 @@ export default function CatalogPage() {
 
   const { isAuthenticated } = useAuth();
   const { addItem } = useCart();
+  const router = useRouter();
 
   const loadPlans = () =>
     fetchApi<Page<ApiPlan>>("/plans")

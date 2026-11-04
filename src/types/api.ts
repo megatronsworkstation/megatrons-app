@@ -47,6 +47,8 @@ export interface UsageSession {
   effectiveStatus?: string;
   plan?: PlanSnapshot;
   planSnapshot?: PlanSnapshot;
+  purchaseSessionId?: string;
+  purchaseId?: string;
   progress?: {
     daysUsed?: number;
     daysTotal?: number;

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState, useMemo } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
 
 export interface CartItem {
   id: string;
@@ -14,7 +14,9 @@ export interface CartItem {
   icon?: string;
 }
 
-export type CartViewState = 'cart' | 'checkout' | 'success';
+export type CartViewState = 'cart' | 'checkout' | 'success' | 'receipt' | 'support';
+export type DrawerTab = 'cart' | 'guide' | 'support';
+export type DrawerCue = 'verification' | 'workspace' | 'review' | null;
 
 interface CartContextType {
   items: CartItem[];
@@ -27,19 +29,76 @@ interface CartContextType {
   clearCart: () => void;
   viewState: CartViewState;
   setViewState: (state: CartViewState) => void;
+  drawerTab: DrawerTab;
+  setDrawerTab: (tab: DrawerTab) => void;
+  activeCue: DrawerCue;
+  setActiveCue: (cue: DrawerCue) => void;
+  openCue: (cue: DrawerCue) => void;
   resetCheckout: () => void;
   /** Goes up each time an order is placed, so screens showing orders can reload. */
   ordersVersion: number;
   notifyOrderPlaced: () => void;
+  activeReceiptPurchaseId: string | null;
+  openReceipt: (purchaseId: string) => void;
+  openSupport: () => void;
+  openCart: () => void;
 }
+
+const CART_STORAGE_KEY = 'mg_cart_items';
 
 const CartContext = createContext<CartContextType | undefined>(undefined);
 
 export function CartProvider({ children }: { children: React.ReactNode }) {
-  const [items, setItems] = useState<CartItem[]>([]);
+  const [items, setItems] = useState<CartItem[]>(() => {
+    if (typeof window === 'undefined') return [];
+    try {
+      const saved = localStorage.getItem(CART_STORAGE_KEY);
+      return saved ? JSON.parse(saved) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(items));
+    } catch (e) {
+      console.error('Failed to save cart to localStorage', e);
+    }
+  }, [items]);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const [viewState, setViewState] = useState<CartViewState>('cart');
+  const [drawerTab, setDrawerTab] = useState<DrawerTab>('cart');
+  const [activeCue, setActiveCue] = useState<DrawerCue>(null);
   const [ordersVersion, setOrdersVersion] = useState(0);
+  const [activeReceiptPurchaseId, setActiveReceiptPurchaseId] = useState<string | null>(null);
+
+  const openSupport = () => {
+    setDrawerTab('support');
+    setViewState('support');
+    setIsDrawerOpen(true);
+  };
+
+  const openCart = () => {
+    setDrawerTab('cart');
+    if (viewState !== 'checkout' && viewState !== 'success') {
+      setViewState('cart');
+    }
+    setIsDrawerOpen(true);
+  };
+
+  const openCue = (cue: DrawerCue) => {
+    setActiveCue(cue);
+    setDrawerTab('guide');
+    setIsDrawerOpen(true);
+  };
+
+  const openReceipt = (purchaseId: string) => {
+    setActiveReceiptPurchaseId(purchaseId);
+    setDrawerTab('cart');
+    setViewState('receipt');
+    setIsDrawerOpen(true);
+  };
 
   const addItem = (item: Omit<CartItem, 'quantity'>) => {
     setItems((prev) => {
@@ -51,6 +110,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       }
       return [...prev, { ...item, quantity: 1 }];
     });
+    setDrawerTab('cart');
     setViewState('cart'); // Ensure it opens to the cart view when adding new items
     setIsDrawerOpen(true);
   };
@@ -71,12 +131,18 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     setItems((prev) => prev.filter((item) => item.id !== id));
   };
 
-  const clearCart = () => setItems([]);
+  const clearCart = () => {
+    setItems([]);
+    if (typeof window !== 'undefined') {
+      localStorage.removeItem(CART_STORAGE_KEY);
+    }
+  };
 
   const notifyOrderPlaced = () => setOrdersVersion((v) => v + 1);
 
   const resetCheckout = () => {
     setItems([]);
+    setActiveReceiptPurchaseId(null);
     setViewState('cart');
     setIsDrawerOpen(false);
   };
@@ -98,9 +164,18 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         clearCart,
         viewState,
         setViewState,
+        drawerTab,
+        setDrawerTab,
+        activeCue,
+        setActiveCue,
+        openCue,
         resetCheckout,
         ordersVersion,
         notifyOrderPlaced,
+        activeReceiptPurchaseId,
+        openReceipt,
+        openSupport,
+        openCart,
       }}
     >
       {children}

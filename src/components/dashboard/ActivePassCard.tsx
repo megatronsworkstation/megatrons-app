@@ -4,7 +4,7 @@ import React, { useState } from 'react';
 import { cn } from '@/lib/utils';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, ReceiptText } from 'lucide-react';
 import { PlanIcon, type PlanIconSource } from '@/components/ui/plan-icon';
 
 export interface ActivePassCardProps {
@@ -20,6 +20,8 @@ export interface ActivePassCardProps {
   status?: 'active' | 'ready' | 'ending';
   /** The plan (or its snapshot), for its icon. */
   plan?: PlanIconSource;
+  purchaseId?: string;
+  onOpenReceipt?: () => void;
 }
 
 const STATUS_BADGE = {
@@ -39,6 +41,8 @@ export const ActivePassCard = ({
   durationValue,
   status = 'active',
   plan,
+  purchaseId,
+  onOpenReceipt,
 }: ActivePassCardProps) => {
   const [isExpanded, setIsExpanded] = useState(false);
 
@@ -83,37 +87,35 @@ export const ActivePassCard = ({
     <div className="mb-6">
       {/* Label outside the card */}
       <div className="flex items-center justify-between mb-2 px-1">
-        <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-fg-3">
-          Active Pass
-        </span>
+        <div className="flex items-center gap-2">
+          <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-fg-3">
+            Active Pass
+          </span>
+          {onOpenReceipt && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onOpenReceipt();
+              }}
+              className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium text-accent-fg bg-surface-2 hover:bg-surface-3 border border-line transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-fg"
+              aria-label="View Receipt"
+            >
+              <ReceiptText className="w-3 h-3" />
+              <span>View Receipt</span>
+            </button>
+          )}
+        </div>
         <Badge variant={STATUS_BADGE[status].variant}>
           {STATUS_BADGE[status].label}
         </Badge>
       </div>
 
       {/* Main Card */}
-      <Card className="overflow-hidden relative transition-colors hover:border-line-strong">
+      <Card className="overflow-hidden relative">
 
         {/* Card Header & Main Line */}
-        <div
-          onClick={() => isMultiDay && setIsExpanded(!isExpanded)}
-          {...(isMultiDay && {
-            role: 'button',
-            tabIndex: 0,
-            'aria-expanded': isExpanded,
-            'aria-label': `${planTitle}: ${isExpanded ? 'hide' : 'show'} days used`,
-            onKeyDown: (e: React.KeyboardEvent) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                setIsExpanded(!isExpanded);
-              }
-            },
-          })}
-          className={cn(
-            'p-4 sm:p-5 flex items-center justify-between gap-3 select-none',
-            isMultiDay && 'cursor-pointer transition-colors hover:bg-surface-2/60 active:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-fg'
-          )}
-        >
+        <div className="p-4 sm:p-5 flex items-center justify-between gap-3 select-none">
           {/* Left: icon, then title, days remaining, subtle note */}
           <PlanIcon plan={{ title: planTitle, durationUnit, durationValue, ...plan }} />
           <div className="flex-1 min-w-0 pr-2">
@@ -169,14 +171,20 @@ export const ActivePassCard = ({
 
             {/* Subtle down arrow to expand the accordion directly below the ring (only for multi-day plans) */}
             {isMultiDay && (
-              <div
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setIsExpanded(!isExpanded);
+                }}
                 className={cn(
-                  'text-fg-3 transition-transform duration-300',
+                  'text-fg-3 transition-transform duration-300 p-0.5 hover:text-fg cursor-pointer',
                   isExpanded && 'rotate-180'
                 )}
+                aria-label={isExpanded ? 'Collapse days' : 'Expand days'}
               >
                 <ChevronDown className="w-4 h-4 text-fg-2" />
-              </div>
+              </button>
             )}
           </div>
         </div>

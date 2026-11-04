@@ -1,12 +1,12 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { ShoppingCart, WifiOff } from 'lucide-react';
+import { MessageSquare, ShoppingCart, WifiOff, HelpCircle, Clock, Sparkles, Star } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useCart } from '@/context/CartContext';
 import { Logo } from '@/components/brand/logo';
-import { ThemeSwitch } from '@/components/shared/ThemeSwitch';
 import { useOnline } from '@/lib/device';
+import { whatsappLink } from '@/lib/contact';
 import { cn } from '@/lib/utils';
 
 interface AppHeaderProps {
@@ -17,7 +17,7 @@ interface AppHeaderProps {
 
 export function AppHeader({ title = "Megatron's", subtitle = "Workstation", className }: AppHeaderProps) {
   const { isAuthenticated, user } = useAuth();
-  const { items, setIsDrawerOpen } = useCart();
+  const { items, isDrawerOpen, setIsDrawerOpen, drawerTab, setDrawerTab, activeCue } = useCart();
   const online = useOnline();
   const [isVisible, setIsVisible] = useState(true);
 
@@ -65,6 +65,68 @@ export function AppHeader({ title = "Megatron's", subtitle = "Workstation", clas
 
   const itemCount = items.reduce((total, item) => total + item.quantity, 0);
 
+  const renderDynamicButtonIcon = () => {
+    if (itemCount > 0) {
+      return (
+        <>
+          <ShoppingCart className="w-5 h-5" />
+          <span className="absolute -top-1 -right-1 min-w-4 h-4 px-1 text-[10px] font-bold rounded-full flex items-center justify-center bg-accent text-on-accent shadow-sm">
+            {itemCount}
+          </span>
+        </>
+      );
+    }
+    if (activeCue === 'verification') {
+      return (
+        <span className="relative flex items-center justify-center">
+          <Clock className="w-5 h-5 text-warning animate-pulse" />
+          <span className="absolute -top-1 -right-1 size-2 rounded-full bg-warning animate-ping" />
+          <span className="absolute -top-1 -right-1 size-2 rounded-full bg-warning" />
+        </span>
+      );
+    }
+    if (activeCue === 'workspace') {
+      return (
+        <span className="relative flex items-center justify-center">
+          <Sparkles className="w-5 h-5 text-accent-fg" />
+          <span className="absolute -top-1 -right-1 size-2 rounded-full bg-accent-fg" />
+        </span>
+      );
+    }
+    if (activeCue === 'review') {
+      return (
+        <span className="relative flex items-center justify-center">
+          <Star className="w-5 h-5 text-warning fill-warning" />
+          <span className="absolute -top-1 -right-1 size-2 rounded-full bg-warning animate-pulse" />
+        </span>
+      );
+    }
+    return <HelpCircle className="w-5 h-5" />;
+  };
+
+  const getDynamicButtonLabel = () => {
+    if (itemCount > 0) return `Open cart, ${itemCount} ${itemCount === 1 ? 'item' : 'items'}`;
+    if (activeCue === 'verification') return 'Payment verification status';
+    if (activeCue === 'workspace') return 'Workspace setup guide';
+    if (activeCue === 'review') return 'Leave a session review';
+    return 'Support & FAQs';
+  };
+
+  const handleDynamicButtonClick = () => {
+    if (isDrawerOpen) {
+      setIsDrawerOpen(false);
+      return;
+    }
+    if (itemCount > 0) {
+      setDrawerTab('cart');
+    } else if (activeCue) {
+      setDrawerTab('guide');
+    } else {
+      setDrawerTab('support');
+    }
+    setIsDrawerOpen(true);
+  };
+
   return (
     <header
       className={cn(
@@ -86,22 +148,33 @@ export function AppHeader({ title = "Megatron's", subtitle = "Workstation", clas
           </div>
         </div>
         <div className="flex items-center gap-1">
-          <ThemeSwitch />
+          {/* WhatsApp Direct Message Icon */}
+          <a
+            href={whatsappLink("Hi Megatron's team, I need assistance at the workspace.")}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Message Megatrons on WhatsApp"
+            title="Message Megatrons on WhatsApp"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] text-fg-2 hover:bg-surface-2 hover:text-fg active:bg-surface-3 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-fg touch:h-11 touch:w-11 cursor-pointer"
+          >
+            <MessageSquare className="h-5 w-5" aria-hidden />
+          </a>
 
-          {isAuthenticated && (
-            <button
-              onClick={() => setIsDrawerOpen(true)}
-              aria-label={itemCount > 0 ? `Open cart, ${itemCount} ${itemCount === 1 ? 'item' : 'items'}` : 'Open cart'}
-              className="relative -mr-1 flex h-9 w-9 items-center justify-center rounded-[10px] text-fg-2 transition-colors hover:bg-surface-2 hover:text-fg active:bg-surface-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-fg touch:h-11 touch:w-11"
-            >
-              <ShoppingCart className="w-5 h-5" />
-              {itemCount > 0 && (
-                <span className="absolute top-0 right-0 min-w-4 h-4 px-1 bg-accent text-on-accent text-[10px] font-bold rounded-full flex items-center justify-center">
-                  {itemCount}
-                </span>
-              )}
-            </button>
-          )}
+          {/* Dynamic Drawer Button */}
+          <button
+            type="button"
+            onClick={handleDynamicButtonClick}
+            aria-label={getDynamicButtonLabel()}
+            title={getDynamicButtonLabel()}
+            className={cn(
+              'relative -mr-1 flex h-9 w-9 items-center justify-center rounded-[10px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-fg touch:h-11 touch:w-11 cursor-pointer',
+              isDrawerOpen
+                ? 'bg-accent text-on-accent'
+                : 'text-fg-2 hover:bg-surface-2 hover:text-fg active:bg-surface-3',
+            )}
+          >
+            {renderDynamicButtonIcon()}
+          </button>
         </div>
       </div>
 

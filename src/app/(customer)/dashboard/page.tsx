@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
+import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { getGreeting, formatKobo } from '@/lib/helpers';
 import { Card, CardContent } from '@/components/ui/card';
@@ -23,10 +24,12 @@ import { useCustomerEventListener } from '@/context/RealtimeContext';
 
 import { SessionCountdown } from '@/components/dashboard/CountdownConcepts';
 import { ActivePassCard } from '@/components/dashboard/ActivePassCard';
+import { CustomerReceiptButton } from '@/components/activity/ReceiptModal';
 
 export default function DashboardPage() {
+  const router = useRouter();
   const { user } = useAuth();
-  const { addItem, ordersVersion } = useCart();
+  const { addItem, ordersVersion, openReceipt, openCart, activeCue, setActiveCue, openCue } = useCart();
   const [activeSession, setActiveSession] = useState<UsageSession | null>(null);
   const [todayCheckIn, setTodayCheckIn] = useState<ActiveSessionResponse['todayCheckIn']>(null);
   const [plans, setPlans] = useState<ApiPlan[]>([]);
@@ -93,9 +96,15 @@ export default function DashboardPage() {
       fetchApi<BusinessInfo>('/info'),
       includePlans ? fetchApi<Page<ApiPlan>>('/plans') : Promise.resolve(null),
     ]).then(([sessionResult, purchasesResult, infoResult, plansResult]) => {
+      let hasActiveSession = false;
       if (sessionResult.status === 'fulfilled') {
-        setActiveSession(sessionResult.value.session);
+        const s = sessionResult.value.session;
+        setActiveSession(s);
         setTodayCheckIn(sessionResult.value.todayCheckIn || null);
+        if (s && s.status === 'ACTIVE' && s.effectiveStatus !== 'EXPIRED' && s.effectiveStatus !== 'TERMINATED') {
+          hasActiveSession = true;
+          setActiveCue('workspace');
+        }
       } else {
         console.error('Failed to load active session:', sessionResult.reason);
       }
@@ -107,6 +116,12 @@ export default function DashboardPage() {
           .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
         setPurchases(allPurchases.slice(0, 3));
         setAllUserPurchases(allPurchases);
+        if (!hasActiveSession) {
+          const hasPending = allPurchases.some((p) => p.status === 'PENDING');
+          if (hasPending) {
+            setActiveCue('verification');
+          }
+        }
       } else {
         console.error('Failed to load purchases:', purchasesResult.reason);
       }
@@ -168,6 +183,32 @@ export default function DashboardPage() {
     return { label: purchase.status || 'Unknown', variant: 'secondary' };
   };
 
+  // New user onboarding check
+  useEffect(() => {
+    if (user && !user.profileComplete) {
+      if (typeof window !== 'undefined') {
+        const skipped = sessionStorage.getItem('mg_skipped_onboarding');
+        if (!skipped) {
+          router.replace('/onboarding');
+        }
+      }
+    }
+  }, [user, router]);
+
+  // Continuity: auto-open cart if requested after login
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const shouldOpen = localStorage.getItem('mg_open_cart_after_login');
+      if (shouldOpen === 'true') {
+        localStorage.removeItem('mg_open_cart_after_login');
+        const timer = setTimeout(() => {
+          openCart();
+        }, 300);
+        return () => clearTimeout(timer);
+      }
+    }
+  }, [openCart]);
+
   useEffect(() => {
     if (user) {
       loadDashboard(true);
@@ -205,18 +246,21 @@ export default function DashboardPage() {
   // Instant update when checked in or session starts
   useCustomerEventListener('SESSION_STARTED', () => {
     reloadDashboardData();
+    openCue('workspace');
   });
 
-  // Instant update when session terminates or expires
+  // Instant update when session terminates or expires -> trigger review cue
   useCustomerEventListener('SESSION_TERMINATED', () => {
     setActiveSession(null);
     setTodayCheckIn(null);
     reloadDashboardData();
+    openCue('review');
   });
   useCustomerEventListener('SESSION_EXPIRED', () => {
     setActiveSession(null);
     setTodayCheckIn(null);
     reloadDashboardData();
+    openCue('review');
   });
 
 
@@ -237,6 +281,10 @@ export default function DashboardPage() {
       const p = activeSession.plan || activeSession.planSnapshot;
       const isHourly = p?.durationUnit === 'HOURS';
       const durationValue = p?.durationValue || 1;
+      const matchingPurchase = allUserPurchases.find(
+        (pur) => (pur.usageSessionId && pur.usageSessionId === activeSession.id) || pur.id === activeSession.purchaseId,
+      );
+      const purchaseId = matchingPurchase?.id || activeSession.purchaseId;
 
       if (isHourly) {
         const sessionEnd = activeSession.currentAccessEndsAt || activeSession.expiresAt;
@@ -254,6 +302,7 @@ export default function DashboardPage() {
           expiresAt: activeSession.expiresAt,
           isHourly: true,
           status: 'active' as const,
+          purchaseId,
         };
       }
 
@@ -281,6 +330,7 @@ export default function DashboardPage() {
         expiresAt: activeSession.expiresAt,
         isHourly: false,
         status: totalDays > 1 && daysRemaining <= 1 ? ('ending' as const) : ('active' as const),
+        purchaseId,
       };
     }
 
@@ -305,6 +355,7 @@ export default function DashboardPage() {
           expiresAt: null,
           isHourly: true,
           status: 'ready' as const,
+          purchaseId: verifiedPass.id,
         };
       }
 
@@ -320,6 +371,7 @@ export default function DashboardPage() {
         expiresAt: null,
         isHourly: false,
         status: 'ready' as const,
+        purchaseId: verifiedPass.id,
       };
     }
 
@@ -432,6 +484,8 @@ export default function DashboardPage() {
               durationValue={activePass.durationValue}
               status={activePass.status}
               plan={activePass.plan}
+              purchaseId={activePass.purchaseId}
+              onOpenReceipt={activePass.purchaseId ? () => openReceipt(activePass.purchaseId!) : undefined}
             />
           </motion.div>
         ) : (
@@ -575,13 +629,75 @@ export default function DashboardPage() {
               <div className="space-y-2.5">
                 {purchases.slice(0, 3).map((purchase) => {
                   const badge = getPurchaseBadge(purchase);
+                  const isReadyForCheckIn = purchase.status === 'VERIFIED' && !purchase.usageSessionId;
+                  const isUsedOrCompleted =
+                    purchase.status === 'COMPLETED' ||
+                    purchase.status === 'USED' ||
+                    Boolean(purchase.usageSessionId) ||
+                    purchase.status === 'CANCELLED';
+                  const isActionable =
+                    isReadyForCheckIn ||
+                    purchase.status === 'REJECTED' ||
+                    purchase.status === 'AWAITING_RECEIPT';
+
+                  const handleClick = () => {
+                    if (isReadyForCheckIn) {
+                      openReceipt(purchase.id);
+                    } else if (purchase.status === 'REJECTED' || purchase.status === 'AWAITING_RECEIPT') {
+                      router.push('/activity');
+                    }
+                  };
+
                   return (
-                    <Link key={purchase.id} href="/activity" className="block rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-fg">
-                      <Card className="hover:border-line-strong hover:bg-surface-2 active:bg-surface-2 transition-colors cursor-pointer p-3">
+                    <div
+                      key={purchase.id}
+                      onClick={isActionable ? handleClick : undefined}
+                      role={isActionable ? 'button' : undefined}
+                      tabIndex={isActionable ? 0 : undefined}
+                      aria-disabled={isUsedOrCompleted ? true : undefined}
+                      aria-label={
+                        isReadyForCheckIn
+                          ? `View receipt for ${purchase.plan?.title || 'purchase'}`
+                          : purchase.plan?.title || 'Purchase'
+                      }
+                      onKeyDown={
+                        isActionable
+                          ? (e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                handleClick();
+                              }
+                            }
+                          : undefined
+                      }
+                      className={cn(
+                        'block rounded-2xl select-none',
+                        isUsedOrCompleted && 'opacity-80 pointer-events-none cursor-default',
+                        isActionable &&
+                          'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-fg cursor-pointer'
+                      )}
+                    >
+                      <Card
+                        className={cn(
+                          'p-3 transition-colors',
+                          isUsedOrCompleted
+                            ? 'bg-surface/90 border-line'
+                            : 'hover:border-line-strong hover:bg-surface-2 active:bg-surface-2'
+                        )}
+                      >
                         <div className="flex items-center justify-between gap-3">
-                          <PlanIcon plan={purchase.plan ?? {}} size="sm" className="self-start" />
+                          <PlanIcon
+                            plan={purchase.plan ?? {}}
+                            size="sm"
+                            className={cn('self-start', isUsedOrCompleted && 'opacity-90')}
+                          />
                           <div className="min-w-0 flex-1">
-                            <p className="text-sm font-semibold text-fg truncate">
+                            <p
+                              className={cn(
+                                'text-sm font-semibold truncate',
+                                'text-fg'
+                              )}
+                            >
                               {purchase.plan?.title || 'Unknown Plan'}
                             </p>
                             <p className="text-xs text-fg-2 mt-0.5 truncate">
@@ -600,12 +716,12 @@ export default function DashboardPage() {
                               <p className="text-xs text-fg-2 mt-1">Awaiting bank transfer confirmation.</p>
                             )}
                           </div>
-                          <Badge variant={badge.variant} className="shrink-0">
+                          <Badge variant={badge.variant} className={cn('shrink-0', isUsedOrCompleted && 'opacity-90')}>
                             {badge.label}
                           </Badge>
                         </div>
                       </Card>
-                    </Link>
+                    </div>
                   );
                 })}
               </div>
