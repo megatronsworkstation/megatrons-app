@@ -7,7 +7,7 @@ import { useCart } from '@/context/CartContext';
 import { useAuth } from '@/context/AuthContext';
 import { useRealtime } from '@/context/RealtimeContext';
 import { errorMessage, formatKobo } from '@/lib/helpers';
-import { fetchApi, postFormWithProgress } from '@/lib/api';
+import { fetchApi, postFormWithProgress, generateIdempotencyKey } from '@/lib/api';
 import { useOnline } from '@/lib/device';
 // No receipt file needed with automated Nomba bank verification
 import { cn } from '@/lib/utils';
@@ -70,6 +70,7 @@ interface PaymentInstructions {
 
 interface PurchaseResult {
   id: string;
+  status?: string;
   paymentInstructions: PaymentInstructions;
   plan: PlanSnapshot;
 }
@@ -816,6 +817,15 @@ function SupportDrawerView({
   );
 }
 
+function generatePaymentRef(): string {
+  try {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+      return `MGT-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
+    }
+  } catch {}
+  return `MGT-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
+}
+
 export function CartDrawer() {
   const router = useRouter();
   const { user } = useAuth();
@@ -825,6 +835,7 @@ export function CartDrawer() {
     items,
     updateQuantity,
     cartTotal,
+    clearCart,
     addItem,
     viewState,
     setViewState,
@@ -836,6 +847,7 @@ export function CartDrawer() {
     resetCheckout,
     notifyOrderPlaced,
     activeReceiptPurchaseId,
+    setActiveReceiptPurchaseId,
   } = useCart();
   const online = useOnline();
 
@@ -982,9 +994,10 @@ export function CartDrawer() {
     }
     const { bankName, accountName, accountNumber } = destination;
 
-    const ref = `MGT-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
+    const ref = generatePaymentRef();
+    const idKey = generateIdempotencyKey();
     setCheckoutReference(ref);
-    setIdempotencyKey(crypto.randomUUID());
+    setIdempotencyKey(idKey);
     setPaymentInstructions({
       bankName,
       accountName,
@@ -1001,8 +1014,47 @@ export function CartDrawer() {
   const handleFinishOrder = async () => {
     setIsSubmitting(true);
     setError(null);
+
+    if (!user) {
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('mg_open_cart_after_login', 'true');
+      }
+      setIsDrawerOpen(false);
+      router.push('/sign-in?from=purchase');
+      setIsSubmitting(false);
+      return;
+    }
+
+    if (!user.name || !user.phone) {
+      setError('Please complete your name and phone number before placing your order.');
+      setViewState('cart');
+      setIsSubmitting(false);
+      return;
+    }
+
+    const orderItems = items.filter((i) => i.type === 'plan' || i.type === 'misc');
+    if (!orderItems.length) {
+      if (confirmedPurchaseId || purchases.length > 0) {
+        setViewState('success');
+        setIsSubmitting(false);
+        return;
+      }
+      setError('Your cart is empty. Please select a pass to continue.');
+      setViewState('cart');
+      setIsSubmitting(false);
+      return;
+    }
+
+    const ref = (checkoutReference && checkoutReference.trim()) ? checkoutReference.trim() : generatePaymentRef();
+    if (!checkoutReference) {
+      setCheckoutReference(ref);
+    }
+    const key = (idempotencyKey && idempotencyKey.trim()) ? idempotencyKey.trim() : generateIdempotencyKey();
+    if (!idempotencyKey) {
+      setIdempotencyKey(key);
+    }
+
     try {
-      const orderItems = items.filter((i) => i.type === 'plan' || i.type === 'misc');
       const res = await fetchApi<{
         paymentReference: string;
         totalAmountKobo: number;
@@ -1010,10 +1062,10 @@ export function CartDrawer() {
         purchases: PurchaseResult[];
       }>('/purchases/checkout', {
         method: 'POST',
-        headers: { 'Idempotency-Key': idempotencyKey },
+        headers: { 'Idempotency-Key': key },
         body: JSON.stringify({
           items: orderItems.map((i) => ({ planId: i.id, quantity: i.quantity })),
-          paymentReference: checkoutReference,
+          paymentReference: ref,
         }),
       });
 
@@ -1025,13 +1077,44 @@ export function CartDrawer() {
         setActiveReceiptPurchaseId(firstPurchaseId);
       }
       setOrderSubmittedAt(new Date());
-      setIsPaymentConfirmed(false);
-      setConfirmedAt(null);
+
+      const isNowVerified = newPurchases.some(
+        (p) => p.status === 'VERIFIED' || p.status === 'ACTIVE' || p.status === 'COMPLETED'
+      );
+      if (isNowVerified) {
+        setIsPaymentConfirmed(true);
+        setConfirmedAt(new Date());
+        clearCart();
+      } else {
+        setIsPaymentConfirmed(false);
+        setConfirmedAt(null);
+      }
+
       notifyOrderPlaced();
       setViewState('success');
       setDrawerTab('cart');
-    } catch (err) {
-      setError(errorMessage(err, 'Failed to complete order. Please try again.'));
+    } catch (err: unknown) {
+      const msg = errorMessage(err, 'Failed to complete order. Please try again.');
+      const errCode = (err as { code?: string })?.code;
+
+      // If the backend indicates this payment reference was already recorded
+      // (e.g. quick double-tap or retrying after a delayed network roundtrip),
+      // the order is already in the database. Transition smoothly to status view!
+      if (
+        msg.toLowerCase().includes('already belongs to an order') ||
+        msg.toLowerCase().includes('already used') ||
+        errCode === 'INVALID_STATE'
+      ) {
+        setOrderSubmittedAt(new Date());
+        setViewState('success');
+        setDrawerTab('cart');
+        notifyOrderPlaced();
+        return;
+      }
+
+      // Generate a fresh idempotency key so the user can cleanly retry without 400 Idempotency issues
+      setIdempotencyKey(generateIdempotencyKey());
+      setError(msg);
     } finally {
       setIsSubmitting(false);
     }

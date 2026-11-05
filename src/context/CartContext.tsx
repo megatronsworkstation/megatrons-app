@@ -39,6 +39,7 @@ interface CartContextType {
   ordersVersion: number;
   notifyOrderPlaced: () => void;
   activeReceiptPurchaseId: string | null;
+  setActiveReceiptPurchaseId: (id: string | null) => void;
   openReceipt: (purchaseId: string) => void;
   openSupport: () => void;
   openCart: () => void;
@@ -173,6 +174,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         ordersVersion,
         notifyOrderPlaced,
         activeReceiptPurchaseId,
+        setActiveReceiptPurchaseId,
         openReceipt,
         openSupport,
         openCart,
