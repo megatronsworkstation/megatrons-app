@@ -1,11 +1,10 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
-import { getGreeting, formatKobo } from '@/lib/helpers';
+import { getGreeting } from '@/lib/helpers';
 import { Card, CardContent } from '@/components/ui/card';
-import Link from 'next/link';
 import { Badge, type BadgeProps } from '@/components/ui/badge';
 import { Clock, Zap, Megaphone, Receipt, Plus, ChevronDown } from 'lucide-react';
 import { motion } from 'motion/react';
@@ -24,12 +23,11 @@ import { useCustomerEventListener } from '@/context/RealtimeContext';
 
 
 import { ActivePassCard } from '@/components/dashboard/ActivePassCard';
-import { CustomerReceiptButton } from '@/components/activity/ReceiptModal';
 
 export default function DashboardPage() {
   const router = useRouter();
   const { user } = useAuth();
-  const { addItem, ordersVersion, openReceipt, openCart, activeCue, setActiveCue, openCue } = useCart();
+  const { addItem, ordersVersion, openReceipt, openCart, setActiveCue, openCue } = useCart();
   const [activeSession, setActiveSession] = useState<UsageSession | null>(null);
   const [todayCheckIn, setTodayCheckIn] = useState<ActiveSessionResponse['todayCheckIn']>(null);
   const [plans, setPlans] = useState<ApiPlan[]>([]);
@@ -54,7 +52,7 @@ export default function DashboardPage() {
     }
   };
 
-  const getCountdownTarget = () => {
+  const getCountdownTarget = useCallback(() => {
     if (!activeSession) return null;
 
     const isHourly = activeSession.plan?.durationUnit === 'HOURS';
@@ -87,9 +85,9 @@ export default function DashboardPage() {
     const endOfDay = new Date();
     endOfDay.setHours(23, 59, 59, 999);
     return endOfDay.toISOString();
-  };
+  }, [activeSession, businessInfo]);
   
-  const loadDashboard = (includePlans: boolean) =>
+  const loadDashboard = useCallback((includePlans: boolean) =>
     Promise.allSettled([
       fetchApi<ActiveSessionResponse>('/me/sessions/active'),
       fetchApi<Page<ApiPurchase>>('/me/purchases'),
@@ -117,7 +115,9 @@ export default function DashboardPage() {
         setPurchases(allPurchases.slice(0, 3));
         setAllUserPurchases(allPurchases);
         if (!hasActiveSession) {
-          const hasPending = allPurchases.some((p) => p.status === 'PENDING');
+          const hasPending = allPurchases.some(
+            (p) => p.status === 'PENDING_VERIFICATION' || p.status === 'AWAITING_RECEIPT',
+          );
           if (hasPending) {
             setActiveCue('verification');
           }
@@ -150,7 +150,7 @@ export default function DashboardPage() {
         plans: includePlans ? plansResult.status === 'rejected' : prev.plans,
       }));
       setLoaded(true);
-    });
+    }), [setActiveCue]);
 
   const reloadDashboardData = () => loadDashboard(false);
   const retryFailed = () => loadDashboard(failed.plans);
@@ -201,12 +201,12 @@ export default function DashboardPage() {
     if (user) {
       loadDashboard(true);
     }
-  }, [user]);
+  }, [user, loadDashboard]);
 
   // A checkout just finished: show the new order (under review) without a reload.
   useEffect(() => {
     if (ordersVersion > 0) loadDashboard(false);
-  }, [ordersVersion]);
+  }, [ordersVersion, loadDashboard]);
 
   // Instant update when staff verifies payment
   useCustomerEventListener('PURCHASE_VERIFIED', (event) => {
@@ -223,9 +223,10 @@ export default function DashboardPage() {
   // Instant update when payment is rejected
   useCustomerEventListener('PURCHASE_REJECTED', (event) => {
     setPurchases((prev) =>
-      prev.filter(
-        (p) =>
-          p.id !== event.purchaseId && p.paymentReference !== event.paymentReference,
+      prev.map((p) =>
+        p.id === event.purchaseId || p.paymentReference === event.paymentReference
+          ? { ...p, status: 'REJECTED', rejectionReason: event.reason ?? p.rejectionReason }
+          : p,
       ),
     );
     reloadDashboardData();
@@ -233,6 +234,11 @@ export default function DashboardPage() {
 
   // Instant update when checked in or session starts
   useCustomerEventListener('SESSION_STARTED', () => {
+    reloadDashboardData();
+    openCue('workspace');
+  });
+
+  useCustomerEventListener('CHECK_IN_RECORDED', () => {
     reloadDashboardData();
     openCue('workspace');
   });
@@ -364,7 +370,7 @@ export default function DashboardPage() {
     }
 
     return null;
-  }, [activeSession, allUserPurchases, now]);
+  }, [activeSession, allUserPurchases, now, getCountdownTarget]);
 
   // Determine if there is an active session running right now
   const hasActiveSession = (() => {
@@ -603,19 +609,20 @@ export default function DashboardPage() {
               <div className="space-y-2.5">
                 {purchases.slice(0, 3).map((purchase) => {
                   const badge = getPurchaseBadge(purchase);
-                  const isReadyForCheckIn = purchase.status === 'VERIFIED' && !purchase.usageSessionId;
-                  const isUsedOrCompleted =
-                    purchase.status === 'COMPLETED' ||
-                    purchase.status === 'USED' ||
-                    Boolean(purchase.usageSessionId) ||
-                    purchase.status === 'CANCELLED';
+                  const planSource = purchase.plan || purchase.planSnapshot;
+                  const isVerified = purchase.status === 'VERIFIED';
+                  const isCompletedSession =
+                    isVerified &&
+                    Boolean(purchase.usageSessionId) &&
+                    purchase.sessionStatus !== 'ACTIVE';
+                  const isDisabled = purchase.status === 'CANCELLED';
                   const isActionable =
-                    isReadyForCheckIn ||
+                    isVerified ||
                     purchase.status === 'REJECTED' ||
                     purchase.status === 'AWAITING_RECEIPT';
 
                   const handleClick = () => {
-                    if (isReadyForCheckIn) {
+                    if (isVerified) {
                       openReceipt(purchase.id);
                     } else if (purchase.status === 'REJECTED' || purchase.status === 'AWAITING_RECEIPT') {
                       router.push('/activity');
@@ -628,11 +635,11 @@ export default function DashboardPage() {
                       onClick={isActionable ? handleClick : undefined}
                       role={isActionable ? 'button' : undefined}
                       tabIndex={isActionable ? 0 : undefined}
-                      aria-disabled={isUsedOrCompleted ? true : undefined}
+                      aria-disabled={isDisabled ? true : undefined}
                       aria-label={
-                        isReadyForCheckIn
-                          ? `View receipt for ${purchase.plan?.title || 'purchase'}`
-                          : purchase.plan?.title || 'Purchase'
+                        isVerified
+                          ? `View receipt for ${planSource?.title || 'purchase'}`
+                          : planSource?.title || 'Purchase'
                       }
                       onKeyDown={
                         isActionable
@@ -646,7 +653,8 @@ export default function DashboardPage() {
                       }
                       className={cn(
                         'block rounded-2xl select-none',
-                        isUsedOrCompleted && 'opacity-80 pointer-events-none cursor-default',
+                        isDisabled && 'opacity-80 pointer-events-none cursor-default',
+                        isCompletedSession && 'opacity-85',
                         isActionable &&
                           'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-fg cursor-pointer'
                       )}
@@ -654,16 +662,16 @@ export default function DashboardPage() {
                       <Card
                         className={cn(
                           'p-3 transition-colors',
-                          isUsedOrCompleted
+                          isDisabled
                             ? 'bg-surface/90 border-line'
                             : 'hover:border-line-strong hover:bg-surface-2 active:bg-surface-2'
                         )}
                       >
                         <div className="flex items-center justify-between gap-3">
                           <PlanIcon
-                            plan={purchase.plan ?? {}}
+                            plan={planSource ?? {}}
                             size="sm"
-                            className={cn('self-start', isUsedOrCompleted && 'opacity-90')}
+                            className={cn('self-start', isCompletedSession && 'opacity-90')}
                           />
                           <div className="min-w-0 flex-1">
                             <p
@@ -672,7 +680,7 @@ export default function DashboardPage() {
                                 'text-fg'
                               )}
                             >
-                              {purchase.plan?.title || 'Unknown Plan'}
+                              {planSource?.title || 'Unknown Plan'}
                             </p>
                             <p className="text-xs text-fg-2 mt-0.5 truncate">
                               {formatDateSafe(purchase.createdAt, 'MMM d, yyyy · h:mm a')}
@@ -690,7 +698,7 @@ export default function DashboardPage() {
                               <p className="text-xs text-fg-2 mt-1">Awaiting bank transfer confirmation.</p>
                             )}
                           </div>
-                          <Badge variant={badge.variant} className={cn('shrink-0', isUsedOrCompleted && 'opacity-90')}>
+                          <Badge variant={badge.variant} className={cn('shrink-0', isCompletedSession && 'opacity-90')}>
                             {badge.label}
                           </Badge>
                         </div>
@@ -725,7 +733,7 @@ export default function DashboardPage() {
                     AI Bootcamp Automation this Saturday!
                   </h3>
                   <p className="text-xs text-fg-2 leading-relaxed mb-3">
-                    Join us in the conference hall at 12:00pm on saturday to learn how to Create, Automate, and Build with AI. Free for all.
+                    Join us in the conference hall at 12:00pm on Saturday to learn how to Create, Automate, and Build with AI. Free for all.
                   </p>
                   <a
                     href={whatsappLink("Hi I'm interested in Creating, Automating, and Building at the AI Bootcamp.")}

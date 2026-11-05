@@ -10,16 +10,14 @@ import {
   ChevronLeft,
   ChevronRight,
   CalendarCheck,
-  Receipt,
 } from 'lucide-react';
 import { fetchApi } from '@/lib/api';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { cn } from '@/lib/utils';
-import { useCustomerEventListener, useRealtime } from '@/context/RealtimeContext';
+import { useCustomerEventListener } from '@/context/RealtimeContext';
 import { useCart } from '@/context/CartContext';
 import { receiptOrders } from '@/components/activity/ReceiptUploadCard';
-import { CustomerReceiptButton } from '@/components/activity/ReceiptModal';
 import { EmptyState, ErrorState, Skeleton } from '@/components/ui/state';
 import { PlanIcon } from '@/components/ui/plan-icon';
 import type { ApiPurchase, Page, UsageSession } from '@/types/api';
@@ -191,7 +189,6 @@ export default function ActivityPage() {
   const [loading, setLoading] = useState(true);
   const [sessionsFailed, setSessionsFailed] = useState(false);
   const [purchasesFailed, setPurchasesFailed] = useState(false);
-  const { showToast } = useRealtime();
   const { ordersVersion } = useCart();
 
   // Calendar states
@@ -255,7 +252,15 @@ export default function ActivityPage() {
     loadSessions();
   });
 
+  useCustomerEventListener('CHECK_IN_RECORDED', () => {
+    loadSessions();
+  });
+
   useCustomerEventListener('SESSION_TERMINATED', () => {
+    loadSessions();
+  });
+
+  useCustomerEventListener('SESSION_EXPIRED', () => {
     loadSessions();
   });
 
@@ -572,7 +577,7 @@ export default function ActivityPage() {
                     <CalendarCheck className="w-4 h-4 text-accent-fg" />
                     <span>
                       {selectedDateKey
-                        ? formatDateSafe(selectedDateKey, 'EEEE, MMMM d, yyyy')
+                        ? formatDateSafe(`${selectedDateKey}T00:00:00`, 'EEEE, MMMM d, yyyy')
                         : 'Select a Date'}
                     </span>
                   </h3>

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
 import { MessageSquare, ShoppingCart, WifiOff, HelpCircle, Clock, Sparkles, Star } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useCart } from '@/context/CartContext';
@@ -16,8 +17,8 @@ interface AppHeaderProps {
 }
 
 export function AppHeader({ title = "Megatron's", subtitle = "Workstation", className }: AppHeaderProps) {
-  const { isAuthenticated, user } = useAuth();
-  const { items, isDrawerOpen, setIsDrawerOpen, drawerTab, setDrawerTab, activeCue } = useCart();
+  const { user } = useAuth();
+  const { items, isDrawerOpen, setIsDrawerOpen, setDrawerTab, activeCue } = useCart();
   const online = useOnline();
   const [isVisible, setIsVisible] = useState(true);
 
@@ -198,9 +199,9 @@ export function AppHeader({ title = "Megatron's", subtitle = "Workstation", clas
             <p className="text-xs text-warning">
               Please complete your profile to make purchases.
             </p>
-            <a href="/profile" className="-my-2 shrink-0 inline-flex min-h-9 items-center text-xs font-semibold text-fg hover:underline underline-offset-2 touch:min-h-11">
+            <Link href="/profile" className="-my-2 shrink-0 inline-flex min-h-9 items-center text-xs font-semibold text-fg hover:underline underline-offset-2 touch:min-h-11">
               Complete Now &rarr;
-            </a>
+            </Link>
           </div>
         </div>
       )}

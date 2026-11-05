@@ -30,23 +30,16 @@ function signInErrorMessage(errCode: string | null): string {
 function SignInContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { loginWithGoogle, isAuthenticated, user } = useAuth();
+  const { loginWithGoogle, isAuthenticated } = useAuth();
   const [loading, setLoading] = useState(false);
   const online = useOnline();
   const [error, setError] = useState(() => signInErrorMessage(searchParams.get('error')));
   const fromParam = searchParams.get('from');
-  const [isPurchaseFlow, setIsPurchaseFlow] = useState(
-    fromParam === 'purchase' || searchParams.get('order') === 'true'
+  const [openAfterLogin] = useState(() =>
+    typeof window !== 'undefined' && localStorage.getItem('mg_open_cart_after_login') === 'true'
   );
-
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const openAfter = localStorage.getItem('mg_open_cart_after_login');
-      if (openAfter === 'true' || fromParam === 'purchase') {
-        setIsPurchaseFlow(true);
-      }
-    }
-  }, [fromParam]);
+  const isPurchaseFlow =
+    fromParam === 'purchase' || searchParams.get('order') === 'true' || openAfterLogin;
 
   useEffect(() => {
     if (isAuthenticated) {
@@ -58,7 +51,7 @@ function SignInContent() {
     setError('');
     setLoading(true);
     try {
-      await loginWithGoogle();
+      await loginWithGoogle(searchParams.get('redirectTo') ?? undefined);
     } catch {
       setError('Failed to initiate sign-in. Please try again.');
     } finally {

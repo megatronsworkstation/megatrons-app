@@ -115,7 +115,7 @@ export default function ProfilePage() {
     setSaving(true);
     setSaveError(null);
     try {
-      await updateProfile({ name: name.trim(), phone: phone.trim() });
+      await updateProfile({ name: name.trim(), phone: phone.trim() || null });
       if (user?.id) {
         localStorage.setItem(
           `mg_profile_details_${user.id}`,

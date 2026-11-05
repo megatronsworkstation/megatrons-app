@@ -2,7 +2,7 @@
 
 import { motion, AnimatePresence } from 'motion/react';
 import { Check, ChevronDown, Crown } from 'lucide-react';
-import { formatKobo, perkLabels } from '@/lib/helpers';
+import { perkLabels } from '@/lib/helpers';
 import { whatsappLink } from '@/lib/contact';
 import { cn } from '@/lib/utils';
 import { Skeleton } from '@/components/ui/state';

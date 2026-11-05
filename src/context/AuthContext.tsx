@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
 import { ApiError, fetchApi } from "@/lib/api";
+import { safeReturnPath } from "@/lib/safe-path";
 
 export interface UserProfile {
 	id: string;
@@ -61,9 +62,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 		refreshUser();
 	}, [refreshUser]);
 
-	const loginWithGoogle = async () => {
+	const loginWithGoogle = async (redirectTo?: string) => {
 		try {
-			const returnUrl = typeof window !== 'undefined' ? `${window.location.origin}/dashboard` : '/dashboard';
+			const returnUrl =
+				typeof window !== 'undefined'
+					? `${window.location.origin}${safeReturnPath(redirectTo ?? null, window.location.origin)}`
+					: '/dashboard';
 			// One-time handover (lib/handover.ts): this browser keeps the verifier, the API only gets its challenge.
 			const handover = await fetch("/auth/handover", { method: "POST", credentials: "same-origin" });
 			if (!handover.ok) throw new Error("Could not start sign-in");
@@ -90,7 +94,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 		document.cookie = 'mg_session=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT;';
 		document.cookie = '__Host-mg_session=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT;';
 		setUser(null);
-		window.location.href = '/sign-in';
+		window.location.assign('/sign-in');
 	};
 
 	const updateProfile = async (updates: Partial<UserProfile>) => {

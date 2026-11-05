@@ -1,13 +1,12 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { motion } from 'motion/react';
 import { useCart } from '@/context/CartContext';
 import { useAuth } from '@/context/AuthContext';
 import { useRealtime } from '@/context/RealtimeContext';
 import { errorMessage, formatKobo } from '@/lib/helpers';
-import { fetchApi, postFormWithProgress, generateIdempotencyKey } from '@/lib/api';
+import { fetchApi, generateIdempotencyKey } from '@/lib/api';
 import { useOnline } from '@/lib/device';
 // No receipt file needed with automated Nomba bank verification
 import { cn } from '@/lib/utils';
@@ -17,13 +16,9 @@ import {
   Minus,
   Copy,
   Check,
-  CheckCircle,
-  ArrowLeft,
   ShoppingCart,
-  Upload,
   Loader2,
   Download,
-  ReceiptText,
   User,
   Star,
   Sparkles,
@@ -41,9 +36,9 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { ResponsiveSheet } from '@/components/ui/sheet';
-import { ErrorState, ProgressBar, Skeleton } from '@/components/ui/state';
+import { ErrorState, Skeleton } from '@/components/ui/state';
 import { VipBadge } from '@/components/ui/vip';
 import { PlanIcon, planIconName } from '@/components/ui/plan-icon';
 import { receiptNumber } from '@/lib/receipts/format';
@@ -455,7 +450,7 @@ function ReviewCueView({
             className="w-full"
             onClick={() => {
               onClose();
-              router.push('/plans');
+              router.push('/catalog');
             }}
           >
             Browse Passes
@@ -647,7 +642,7 @@ function SupportDrawerView({
           <p>High-speed fiber connectivity is available across all workstation zones.</p>
           <div className="rounded-xl border border-line bg-surface-2 p-2.5 flex items-center justify-between gap-3">
             <div>
-              <p className="text-[11px] text-fg-3 font-medium">Network: <span className="font-semibold text-fg">Megatron\'s Workstation 2</span></p>
+              <p className="text-[11px] text-fg-3 font-medium">Network: <span className="font-semibold text-fg">Megatron&apos;s Workstation 2</span></p>
               <p className="text-[11px] text-fg-3 font-medium mt-0.5">Password: <span className="font-mono font-semibold text-accent-fg">Abiodun120@</span></p>
             </div>
             <Button
@@ -842,8 +837,6 @@ export function CartDrawer() {
     drawerTab,
     setDrawerTab,
     activeCue,
-    setActiveCue,
-    openCue,
     resetCheckout,
     notifyOrderPlaced,
     activeReceiptPurchaseId,
@@ -853,15 +846,10 @@ export function CartDrawer() {
 
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const { updateProfile } = useAuth();
-  const [inlineName, setInlineName] = useState(user?.name || '');
-  const [inlinePhone, setInlinePhone] = useState(user?.phone || '');
+  const [inlineName, setInlineName] = useState(() => user?.name || '');
+  const [inlinePhone, setInlinePhone] = useState(() => user?.phone || '');
   const [savingInlineProfile, setSavingInlineProfile] = useState(false);
   const [inlineProfileError, setInlineProfileError] = useState('');
-
-  useEffect(() => {
-    if (user?.name) setInlineName(user.name);
-    if (user?.phone) setInlinePhone(user.phone);
-  }, [user]);
 
   const [isPreparing, setIsPreparing] = useState(false);
   const [bankDetailsFailed, setBankDetailsFailed] = useState(false);
@@ -869,13 +857,11 @@ export function CartDrawer() {
   const [error, setError] = useState<string | null>(null);
   const [addOns, setAddOns] = useState<AddOn[] | null>(null);
   const [addOnsFailed, setAddOnsFailed] = useState(false);
-  const successIconRef = useRef<HTMLDivElement>(null);
 
   // Checkout state (only saved to DB on Finish)
   const [checkoutReference, setCheckoutReference] = useState('');
   // One key per checkout, so retrying after a dropped connection can't create a second order.
   const [idempotencyKey, setIdempotencyKey] = useState('');
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [purchases, setPurchases] = useState<PurchaseResult[]>([]);
   const [paymentInstructions, setPaymentInstructions] = useState<PaymentInstructions | null>(null);
 
@@ -886,7 +872,7 @@ export function CartDrawer() {
   const [confirmedPurchaseId, setConfirmedPurchaseId] = useState<string | null>(null);
   const [orderSubmittedAt, setOrderSubmittedAt] = useState<Date | null>(null);
 
-  const markConfirmed = (purchaseId?: string) => {
+  const markConfirmed = useCallback((purchaseId?: string) => {
     setIsPaymentConfirmed(true);
     setConfirmedAt(new Date());
     if (purchaseId) {
@@ -894,7 +880,7 @@ export function CartDrawer() {
       setActiveReceiptPurchaseId(purchaseId);
     }
     clearCart(); // Empty cart from local storage and state upon confirmation
-  };
+  }, [clearCart, setActiveReceiptPurchaseId]);
 
   // Real-time event listener for automated bank verification
   useEffect(() => {
@@ -914,7 +900,7 @@ export function CartDrawer() {
     });
 
     return unsub;
-  }, [viewState, isPaymentConfirmed, checkoutReference, paymentInstructions, purchases, confirmedPurchaseId, subscribe]);
+  }, [viewState, isPaymentConfirmed, checkoutReference, paymentInstructions, purchases, confirmedPurchaseId, subscribe, markConfirmed]);
 
   // Polling fallback to ensure prompt status update even if websocket drops
   useEffect(() => {
@@ -932,7 +918,7 @@ export function CartDrawer() {
             (currentRef && p.paymentReference === currentRef),
         );
 
-        if (match && (match.status === 'VERIFIED' || match.status === 'ACTIVE' || match.status === 'COMPLETED')) {
+        if (match && match.status === 'VERIFIED') {
           markConfirmed(match.id);
         }
       } catch {
@@ -941,7 +927,7 @@ export function CartDrawer() {
     }, 2500);
 
     return () => clearInterval(interval);
-  }, [viewState, isPaymentConfirmed, checkoutReference, paymentInstructions, purchases, confirmedPurchaseId]);
+  }, [viewState, isPaymentConfirmed, checkoutReference, paymentInstructions, purchases, confirmedPurchaseId, markConfirmed]);
 
   // Add-ons are plans in the catalog, so they carry real ids and prices and are paid for in the same order.
   const loadAddOns = () =>
@@ -1006,7 +992,6 @@ export function CartDrawer() {
       amountKobo: cartTotal,
       currency: 'NGN',
     });
-    setSelectedFile(null);
     setViewState('checkout');
   };
 
@@ -1079,7 +1064,7 @@ export function CartDrawer() {
       setOrderSubmittedAt(new Date());
 
       const isNowVerified = newPurchases.some(
-        (p) => p.status === 'VERIFIED' || p.status === 'ACTIVE' || p.status === 'COMPLETED'
+        (p) => p.status === 'VERIFIED'
       );
       if (isNowVerified) {
         setIsPaymentConfirmed(true);
@@ -1128,6 +1113,14 @@ export function CartDrawer() {
   const footer = 'p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] border-t border-line bg-surface shrink-0';
 
   const renderGuideContent = () => {
+    if (activeCue === 'review') {
+      return (
+        <ReviewCueView
+          onClose={closeDrawer}
+          footerClassName={footer}
+        />
+      );
+    }
     return (
       <WorkspaceCueView
         footerClassName={footer}
@@ -1333,13 +1326,10 @@ export function CartDrawer() {
                 <Button
                   variant="secondary"
                   size="lg"
-                  onClick={() => {
-                    setViewState('checkout');
-                    setError(null);
-                  }}
+                  onClick={resetCheckout}
                   className="shrink-0"
                 >
-                  Back
+                  Done
                 </Button>
                 <Button
                   size="lg"
@@ -1498,7 +1488,6 @@ export function CartDrawer() {
                 size="lg"
                 onClick={() => {
                   setViewState('cart');
-                  setSelectedFile(null);
                   setError(null);
                 }}
                 disabled={isSubmitting}
@@ -1543,7 +1532,10 @@ export function CartDrawer() {
             <Button
               variant="secondary"
               className="mt-2"
-              onClick={closeDrawer}
+              onClick={() => {
+                closeDrawer();
+                router.push('/catalog');
+              }}
             >
               Browse Catalog
             </Button>
@@ -1764,7 +1756,7 @@ export function CartDrawer() {
                         await updateProfile({ name: trimmedN, phone: trimmedP });
                         handleProceedToCheckout();
                       } catch (e) {
-                        setInlineProfileError('Failed to save details. Please try again.');
+                        setInlineProfileError(errorMessage(e, 'Failed to save details. Please try again.'));
                       } finally {
                         setSavingInlineProfile(false);
                       }
