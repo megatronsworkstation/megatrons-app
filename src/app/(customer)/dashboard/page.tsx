@@ -22,7 +22,7 @@ import type { ActiveSessionResponse, ApiPlan, ApiPurchase, BusinessInfo, Page, U
 
 import { useCustomerEventListener } from '@/context/RealtimeContext';
 
-import { SessionCountdown } from '@/components/dashboard/CountdownConcepts';
+
 import { ActivePassCard } from '@/components/dashboard/ActivePassCard';
 import { CustomerReceiptButton } from '@/components/activity/ReceiptModal';
 
@@ -419,47 +419,11 @@ export default function DashboardPage() {
           <ErrorState compact title="Couldn't check your session." className="mb-6" onRetry={retryFailed}>
             Your pass may still be active.
           </ErrorState>
-        ) : hasActiveSession && activeSession ? (
+        ) : activePass ? (
           <motion.div
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.1 }}
-          >
-            <SessionCountdown
-              targetTime={getCountdownTarget() ?? null}
-              startTime={todayCheckIn?.checkedInAt || activeSession.checkedInAt || activeSession.startedAt || activeSession.createdAt}
-              planTitle={activePass?.planTitle || activeSession.plan?.title || activeSession.plan?.name || 'Active Pass'}
-              isDaily={activeSession.plan?.durationUnit !== 'HOURS'}
-            />
-          </motion.div>
-        ) : (
-          <motion.div
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.1 }}
-          >
-            <Card className="mb-6 overflow-hidden relative">
-              <CardContent className="p-8 text-center">
-                <span className="flex size-12 items-center justify-center rounded-full bg-surface-2 mx-auto mb-4">
-                  <Clock className="w-[22px] h-[22px] text-accent-fg" />
-                </span>
-                <p className="font-display text-base font-semibold text-fg mb-1">No Active Session</p>
-                <p className="text-fg-2 text-sm">
-                  {activePass
-                    ? "Check in at the desk to start today's session."
-                    : 'Purchase a plan or scan your voucher at the desk to check in.'}
-                </p>
-              </CardContent>
-            </Card>
-          </motion.div>
-        )}
-
-        {/* Active Pass Visual Card OR Plan Suggestions (shown when customer has no active pass) */}
-        {activePass ? (
-          <motion.div
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.2 }}
           >
             <ActivePassCard
               planTitle={activePass.planTitle}
@@ -474,9 +438,30 @@ export default function DashboardPage() {
               plan={activePass.plan}
               purchaseId={activePass.purchaseId}
               onOpenReceipt={activePass.purchaseId ? () => openReceipt(activePass.purchaseId!) : undefined}
+              targetTime={getCountdownTarget() ?? null}
+              startTime={todayCheckIn?.checkedInAt || activeSession?.checkedInAt || activeSession?.startedAt || activeSession?.createdAt}
+              hasActiveSession={hasActiveSession}
             />
           </motion.div>
         ) : (
+          <>
+            <motion.div
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.1 }}
+            >
+              <Card className="mb-6 overflow-hidden relative">
+                <CardContent className="p-8 text-center">
+                  <span className="flex size-12 items-center justify-center rounded-full bg-surface-2 mx-auto mb-4">
+                    <Clock className="w-[22px] h-[22px] text-accent-fg" />
+                  </span>
+                  <p className="font-display text-base font-semibold text-fg mb-1">No Active Session</p>
+                  <p className="text-fg-2 text-sm">
+                    Purchase a plan to get started and check in at the desk.
+                  </p>
+                </CardContent>
+              </Card>
+            </motion.div>
           <motion.div
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
@@ -568,7 +553,8 @@ export default function DashboardPage() {
               </div>
             )}
           </motion.div>
-        )}
+        </>
+      )}
 
         {/* Recent Purchases */}
         <motion.div

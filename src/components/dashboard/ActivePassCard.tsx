@@ -4,8 +4,10 @@ import React, { useState } from 'react';
 import { cn } from '@/lib/utils';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { ChevronDown, ReceiptText } from 'lucide-react';
+import { ChevronDown, ReceiptText, Clock, Hourglass, ArrowRightLeft } from 'lucide-react';
 import { PlanIcon, type PlanIconSource } from '@/components/ui/plan-icon';
+import { useNow } from '@/lib/use-now';
+import { format } from 'date-fns';
 
 export interface ActivePassCardProps {
   planTitle: string;
@@ -22,6 +24,12 @@ export interface ActivePassCardProps {
   plan?: PlanIconSource;
   purchaseId?: string;
   onOpenReceipt?: () => void;
+  /** Active countdown target timestamp */
+  targetTime?: string | null;
+  /** Session start timestamp */
+  startTime?: string | null;
+  /** Whether the session countdown is actively ticking */
+  hasActiveSession?: boolean;
 }
 
 const STATUS_BADGE = {
@@ -30,8 +38,14 @@ const STATUS_BADGE = {
   ending: { label: 'Ending soon', variant: 'warning' },
 } as const;
 
+const formatTwoDigits = (n: number) => Math.max(0, n).toString().padStart(2, '0');
+
+const formatTimeRemaining = (hours: number, minutes: number) => {
+  return `${formatTwoDigits(hours)}h ${formatTwoDigits(minutes)}m`;
+};
+
 export const ActivePassCard = ({
-  planTitle = 'Active Pass',
+  planTitle = 'Active Plan',
   totalDays = 1,
   daysUsed = 0,
   daysRemaining = 1,
@@ -43,8 +57,13 @@ export const ActivePassCard = ({
   plan,
   purchaseId,
   onOpenReceipt,
+  targetTime,
+  startTime,
+  hasActiveSession = false,
 }: ActivePassCardProps) => {
+  const [showTimeLeft, setShowTimeLeft] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
+  const now = useNow(1000);
 
   const isHourlyPlan = isHourly || durationUnit === 'HOURS';
   const isMultiDay = !isHourlyPlan && totalDays > 1;
@@ -59,140 +78,198 @@ export const ActivePassCard = ({
     subtitle = '1 day access';
   }
 
-  // Note
-  let note = 'Timing is attendance based';
-  if (isHourlyPlan) {
-    note = 'Timing is session based';
-  } else if (totalDays <= 1) {
-    note = 'Access until closing time';
+  // Countdown calculations
+  let hours = 0;
+  let minutes = 0;
+  let isEndingSoon = false;
+  let endTimeFormatted = '—';
+  let timeLeftFormatted = '—';
+  let elapsedPercent = 0;
+
+  if (hasActiveSession && targetTime) {
+    const endMs = new Date(targetTime).getTime();
+    const diff = endMs - now;
+
+    if (diff > 0) {
+      const totalSec = Math.floor(diff / 1000);
+      hours = Math.floor(totalSec / 3600);
+      minutes = Math.floor((totalSec % 3600) / 60);
+      timeLeftFormatted = formatTimeRemaining(hours, minutes);
+      isEndingSoon = hours === 0 && minutes < 30;
+
+      let startMs = startTime ? new Date(startTime).getTime() : 0;
+      if (!startMs || isNaN(startMs) || startMs >= endMs) {
+        const durationHours = isHourlyPlan ? (durationValue || 4) : 10;
+        startMs = endMs - durationHours * 3600 * 1000;
+      }
+      const totalSpan = Math.max(1000, endMs - startMs);
+      const remainingRatio = Math.min(1, Math.max(0, diff / totalSpan));
+      elapsedPercent = Math.min(100, Math.max(0, Math.round((1 - remainingRatio) * 100)));
+    } else {
+      timeLeftFormatted = '00h 00m';
+      elapsedPercent = 100;
+    }
+
+    try {
+      const d = new Date(targetTime);
+      if (!isNaN(d.getTime())) {
+        endTimeFormatted = format(d, 'h:mm a');
+      }
+    } catch {}
+  } else {
+    // Session not currently ticking (e.g. ready for check-in)
+    endTimeFormatted = isHourlyPlan ? `${durationValue || 1}h` : 'Ready';
+    timeLeftFormatted = isHourlyPlan ? `${durationValue || 1}h 00m` : `${daysRemaining}d`;
+    elapsedPercent = 0;
   }
 
-  // Ring text & percentage
-  let ringText = `${daysUsed}/${totalDays}`;
-  let progressPercent = totalDays > 0 ? Math.min(100, Math.max(0, (daysUsed / totalDays) * 100)) : 0;
-  if (isHourlyPlan) {
-    const val = durationValue || 1;
-    ringText = `${val}h`;
-    progressPercent = 100;
-  } else if (totalDays <= 1) {
-    ringText = '1/1';
-    progressPercent = 100;
-  }
+  // Multi-day attendance progress percentage
+  const multiDayPercent = totalDays > 0 ? Math.min(100, Math.max(0, (daysUsed / totalDays) * 100)) : 0;
+  const barPercent = hasActiveSession ? Math.max(2, elapsedPercent) : isMultiDay ? multiDayPercent : 0;
 
-  const radius = 26;
-  const circumference = 2 * Math.PI * radius; // ~163.36
-  const strokeDashoffset = circumference - (progressPercent / 100) * circumference;
+  const effectiveStatus: 'active' | 'ready' | 'ending' =
+    (hasActiveSession && isEndingSoon) || status === 'ending' ? 'ending' : status;
 
   return (
     <div className="mb-6">
-      {/* Label outside the card */}
+      {/* Top Header: View Receipt on Far Left, Status Badge on Far Right */}
       <div className="flex items-center justify-between mb-2 px-1">
-        <div className="flex items-center gap-2">
-          <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-fg-3">
-            Active Pass
-          </span>
-          {onOpenReceipt && (
+        <div>
+          {onOpenReceipt ? (
             <button
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
                 onOpenReceipt();
               }}
-              className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium text-accent-fg bg-surface-2 hover:bg-surface-3 border border-line transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-fg"
+              className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold text-accent-fg bg-surface border border-line hover:bg-surface-2 active:bg-surface-3 transition-colors cursor-pointer shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-fg touch:min-h-9"
               aria-label="View Receipt"
             >
-              <ReceiptText className="w-3 h-3" />
+              <ReceiptText className="w-3.5 h-3.5 text-accent-fg" />
               <span>View Receipt</span>
             </button>
+          ) : (
+            <div />
           )}
         </div>
-        <Badge variant={STATUS_BADGE[status].variant}>
-          {STATUS_BADGE[status].label}
+
+        <Badge variant={STATUS_BADGE[effectiveStatus].variant}>
+          {STATUS_BADGE[effectiveStatus].label}
         </Badge>
       </div>
 
-      {/* Main Card */}
-      <Card className="overflow-hidden relative">
-
-        {/* Card Header & Main Line */}
-        <div className="p-4 sm:p-5 flex items-center justify-between gap-3 select-none">
-          {/* Left: icon, then title, days remaining, subtle note */}
-          <PlanIcon plan={{ title: planTitle, durationUnit, durationValue, ...plan }} />
-          <div className="flex-1 min-w-0 pr-2">
-            {/* Title first */}
-            <h3 className="font-display text-lg sm:text-xl font-semibold text-fg truncate">
-              {planTitle}
-            </h3>
-
-            {/* Below it: duration/remaining */}
-            <p className="text-sm font-semibold text-accent-fg mt-0.5">
-              {subtitle}
-            </p>
-
-            {/* Below it again: subtle note */}
-            <p className="text-[11px] text-fg-3 mt-1">
-              {note}
-            </p>
-          </div>
-
-          {/* Right: Circular Progress Ring (bigger: 64px) with chevron arrow directly BELOW it */}
-          <div className="flex flex-col items-center justify-center gap-1 shrink-0">
-            {/* Bigger Circular Ring */}
-            <div className="relative w-16 h-16 flex items-center justify-center">
-              <svg className="w-16 h-16 transform -rotate-90">
-                <circle
-                  cx="32"
-                  cy="32"
-                  r={radius}
-                  className="text-surface-3"
-                  strokeWidth="4"
-                  stroke="currentColor"
-                  fill="transparent"
-                />
-                <circle
-                  cx="32"
-                  cy="32"
-                  r={radius}
-                  className="text-accent-fg transition-all duration-700"
-                  strokeWidth="4"
-                  strokeDasharray={circumference}
-                  strokeDashoffset={strokeDashoffset}
-                  strokeLinecap="round"
-                  stroke="currentColor"
-                  fill="transparent"
-                />
-              </svg>
-              <div className="absolute inset-0 flex items-center justify-center">
-                <span className="font-mono text-xs sm:text-sm font-semibold text-fg">
-                  {ringText}
-                </span>
-              </div>
+      {/* Main Card in Dual Track Format */}
+      <Card
+        className={cn(
+          'overflow-hidden relative border border-line bg-surface transition-shadow shadow-xs',
+          isMultiDay && 'cursor-pointer hover:border-line-hover'
+        )}
+        onClick={() => {
+          if (isMultiDay) {
+            setIsExpanded((prev) => !prev);
+          }
+        }}
+      >
+        <div className="grid grid-cols-10 divide-x divide-line select-none">
+          {/* Left Track (65-70%): Plan Icon, Title, Duration Subtitle */}
+          <div className="col-span-6 sm:col-span-7 p-3.5 sm:p-4 flex items-center gap-3 min-w-0">
+            <PlanIcon plan={{ title: planTitle, durationUnit, durationValue, ...plan }} />
+            <div className="flex-1 min-w-0 pr-1">
+              <h3 className="font-display text-base sm:text-lg font-semibold text-fg truncate">
+                {planTitle}
+              </h3>
+              <p className="text-xs sm:text-sm font-semibold text-accent-fg mt-0.5 truncate">
+                {subtitle}
+              </p>
             </div>
 
-            {/* Subtle down arrow to expand the accordion directly below the ring (only for multi-day plans) */}
             {isMultiDay && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setIsExpanded(!isExpanded);
-                }}
-                className={cn(
-                  'text-fg-3 transition-transform duration-300 p-0.5 hover:text-fg cursor-pointer',
-                  isExpanded && 'rotate-180'
-                )}
-                aria-label={isExpanded ? 'Collapse days' : 'Expand days'}
+              <div
+                className="flex items-center justify-center text-fg-3 hover:text-fg transition-transform duration-300 ml-auto shrink-0"
+                aria-label={isExpanded ? 'Collapse breakdown' : 'Expand breakdown'}
               >
-                <ChevronDown className="w-4 h-4 text-fg-2" />
-              </button>
+                <ChevronDown className={cn('w-4 h-4 transition-transform duration-300', isExpanded && 'rotate-180')} />
+              </div>
+            )}
+          </div>
+
+          {/* Right Track (30-35%): Interactive Session Ending / Time Left */}
+          <div
+            onClick={(e) => {
+              e.stopPropagation();
+              if (hasActiveSession) {
+                setShowTimeLeft((prev) => !prev);
+              }
+            }}
+            className={cn(
+              'col-span-4 sm:col-span-3 px-3 py-3.5 sm:p-4 flex flex-col justify-center bg-surface-2 transition-colors relative',
+              hasActiveSession ? 'cursor-pointer hover:bg-surface-3 active:bg-surface-3' : ''
+            )}
+            title={hasActiveSession ? (showTimeLeft ? 'Click to show end time' : 'Click to show time left') : undefined}
+          >
+            {hasActiveSession ? (
+              <>
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-[10px] sm:text-[11px] font-mono font-semibold tracking-wider uppercase truncate flex items-center gap-1 text-accent-fg">
+                    {showTimeLeft ? (
+                      <>
+                        <Hourglass className="w-3 h-3 text-accent-fg" />
+                        <span>TIME LEFT</span>
+                      </>
+                    ) : (
+                      <>
+                        <Clock className="w-3 h-3 text-accent-fg" />
+                        <span>ENDS AT</span>
+                      </>
+                    )}
+                  </span>
+                  <ArrowRightLeft className="w-2.5 h-2.5 text-fg-3/60 shrink-0" />
+                </div>
+
+                <div className="font-mono text-sm sm:text-xl font-bold text-fg tracking-tight whitespace-nowrap mt-1">
+                  {showTimeLeft ? timeLeftFormatted : endTimeFormatted}
+                </div>
+              </>
+            ) : (
+              <>
+                <span className="text-[10px] sm:text-[11px] font-mono font-semibold tracking-wider text-fg-3 uppercase flex items-center gap-1">
+                  <Clock className="w-3 h-3" />
+                  STATUS
+                </span>
+                <div className="font-mono text-xs sm:text-base font-semibold text-fg tracking-tight whitespace-nowrap mt-1">
+                  {status === 'ready' ? 'Ready' : 'Not Started'}
+                </div>
+              </>
             )}
           </div>
         </div>
 
-        {/* Expanded Accordion: Row of 7 neat pills or 6x5 grid of compact squares (only for multi-day plans) */}
+        {/* Bottom Progress Bar: left to right fill */}
+        <div className="h-[5px] w-full bg-surface-3 overflow-hidden">
+          <div
+            className={cn(
+              'h-full transition-all duration-700',
+              effectiveStatus === 'ending' ? 'bg-warning' : 'bg-accent'
+            )}
+            style={{ width: `${Math.min(100, Math.max(0, barPercent))}%` }}
+          />
+        </div>
+
+        {/* Expanded Accordion: Row of 7 pills or monthly grid for subscriptions */}
         {isMultiDay && isExpanded && (
-          <div className="px-4 sm:px-5 pt-2 pb-3.5 border-t border-line bg-surface-2 animate-fade-in">
-            {/* Mode 1: Row of 7 neat pills (smaller, number only) for weekly plans */}
+          <div
+            className="px-4 py-3.5 border-t border-line bg-surface-2 animate-fade-in"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-[11px] font-semibold text-fg-3 uppercase tracking-wider">
+                Subscription Progress
+              </span>
+              <span className="font-mono text-xs font-semibold text-fg">
+                {daysUsed} / {totalDays} days used
+              </span>
+            </div>
+
             {isWeekly ? (
               <div className="grid grid-cols-7 gap-1.5 sm:gap-2 my-1">
                 {Array.from({ length: totalDays || 7 }, (_, i) => {
@@ -214,7 +291,6 @@ export const ActivePassCard = ({
                 })}
               </div>
             ) : (
-              /* Mode 2: 6x5 grid of compact squares (smaller, number only) for monthly/30-day plans */
               <div className="grid grid-cols-6 gap-1.5 sm:gap-2 my-1">
                 {Array.from({ length: totalDays || 30 }, (_, i) => {
                   const dayNum = i + 1;
