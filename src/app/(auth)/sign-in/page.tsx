@@ -30,10 +30,16 @@ function signInErrorMessage(errCode: string | null): string {
 function SignInContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { loginWithGoogle, isAuthenticated, user } = useAuth();
+  const { loginWithGoogle, isAuthenticated } = useAuth();
   const [loading, setLoading] = useState(false);
   const online = useOnline();
   const [error, setError] = useState(() => signInErrorMessage(searchParams.get('error')));
+  const fromParam = searchParams.get('from');
+  const [openAfterLogin] = useState(() =>
+    typeof window !== 'undefined' && localStorage.getItem('mg_open_cart_after_login') === 'true'
+  );
+  const isPurchaseFlow =
+    fromParam === 'purchase' || searchParams.get('order') === 'true' || openAfterLogin;
 
   useEffect(() => {
     if (isAuthenticated) {
@@ -45,7 +51,7 @@ function SignInContent() {
     setError('');
     setLoading(true);
     try {
-      await loginWithGoogle();
+      await loginWithGoogle(searchParams.get('redirectTo') ?? undefined);
     } catch {
       setError('Failed to initiate sign-in. Please try again.');
     } finally {
@@ -65,9 +71,13 @@ function SignInContent() {
           <Logo className="h-8 w-[30px]" />
         </div>
         <div className="space-y-2">
-          <h1 className="font-display text-[28px] font-semibold tracking-tight text-fg">Welcome to Megatron</h1>
+          <h1 className="font-display text-[28px] font-semibold tracking-tight text-fg">
+            {isPurchaseFlow ? 'Sign-in to complete your purchase' : 'Welcome to Megatron'}
+          </h1>
           <p className="text-sm text-fg-2">
-            Sign in or register in seconds.
+            {isPurchaseFlow
+              ? 'Sign in or register in seconds to continue with your order.'
+              : 'Sign in or register in seconds.'}
           </p>
         </div>
       </div>

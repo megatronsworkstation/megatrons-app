@@ -1,12 +1,12 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { motion } from 'motion/react';
 import { useCart } from '@/context/CartContext';
 import { useAuth } from '@/context/AuthContext';
+import { useRealtime } from '@/context/RealtimeContext';
 import { errorMessage, formatKobo } from '@/lib/helpers';
-import { fetchApi, postFormWithProgress } from '@/lib/api';
+import { fetchApi, generateIdempotencyKey } from '@/lib/api';
 import { useOnline } from '@/lib/device';
 // No receipt file needed with automated Nomba bank verification
 import { cn } from '@/lib/utils';
@@ -16,13 +16,9 @@ import {
   Minus,
   Copy,
   Check,
-  CheckCircle,
-  ArrowLeft,
   ShoppingCart,
-  Upload,
   Loader2,
   Download,
-  ReceiptText,
   User,
   Star,
   Sparkles,
@@ -40,14 +36,14 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { ResponsiveSheet } from '@/components/ui/sheet';
-import { ErrorState, ProgressBar, Skeleton } from '@/components/ui/state';
+import { ErrorState, Skeleton } from '@/components/ui/state';
 import { VipBadge } from '@/components/ui/vip';
 import { PlanIcon, planIconName } from '@/components/ui/plan-icon';
 import { receiptNumber } from '@/lib/receipts/format';
 import { whatsappLink } from '@/lib/contact';
-import type { ApiPlan, BusinessInfo, Page, PlanSnapshot } from '@/types/api';
+import type { ApiPlan, ApiPurchase, BusinessInfo, Page, PlanSnapshot } from '@/types/api';
 
 /** An add-on plan from the catalog (monitor, laptop): bought alongside a pass. */
 interface AddOn {
@@ -69,6 +65,7 @@ interface PaymentInstructions {
 
 interface PurchaseResult {
   id: string;
+  status?: string;
   paymentInstructions: PaymentInstructions;
   plan: PlanSnapshot;
 }
@@ -80,16 +77,14 @@ const iconButton =
 const stepperButton =
   'flex size-7 items-center justify-center rounded-md text-fg-2 transition-colors hover:bg-surface-3 hover:text-fg active:bg-surface-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-fg touch:size-11';
 
-function ReceiptDrawerView({
+function ReceiptCartView({
   purchaseId,
-  onClose,
-  onBack,
   footerClassName,
+  onGoToGuide,
 }: {
   purchaseId: string;
-  onClose: () => void;
-  onBack: () => void;
   footerClassName: string;
+  onGoToGuide: () => void;
 }) {
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
@@ -99,6 +94,7 @@ function ReceiptDrawerView({
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!purchaseId) return;
     let live = true;
     let url: string | null = null;
     fetch(`/api/receipts/${encodeURIComponent(purchaseId)}`)
@@ -144,32 +140,14 @@ function ReceiptDrawerView({
 
   return (
     <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
-      <div className="px-6 pb-4 flex items-center justify-between border-b border-line shrink-0">
-        <div className="flex items-center gap-3">
-          <button
-            onClick={onBack}
-            aria-label="Back"
-            className={cn(iconButton, '-ml-1')}
-          >
-            <ArrowLeft className="w-4 h-4" />
-          </button>
-          <div>
-            <h2 className="font-display text-xl font-semibold text-fg">Official Receipt</h2>
-            <p className="text-xs text-fg-3">
-              {receiptNo ? receiptNumber(receiptNo) : 'Megatrons Workstation'}
-            </p>
-          </div>
-        </div>
-        <button
-          onClick={onClose}
-          aria-label="Close"
-          className={iconButton}
-        >
-          <X className="w-4 h-4" />
-        </button>
-      </div>
-
       <div className="overflow-y-auto overscroll-contain flex-1 px-6 py-4 space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 className="font-display text-base font-semibold text-fg">Official Receipt</h2>
+          <span className="font-mono text-xs font-semibold text-fg-2">
+            {receiptNo ? receiptNumber(receiptNo) : 'Megatrons Workstation'}
+          </span>
+        </div>
+
         <div className="flex justify-center rounded-2xl border border-line bg-surface-2 p-2 shadow-sm">
           {preview ? (
             // eslint-disable-next-line @next/next/no-img-element
@@ -179,7 +157,7 @@ function ReceiptDrawerView({
               className="h-auto w-full max-w-sm rounded-xl shadow-md"
             />
           ) : (
-            <div className="flex flex-col items-center justify-center py-24 gap-3 text-fg-3">
+            <div className="flex flex-col items-center justify-center py-20 gap-3 text-fg-3">
               {loadError ? (
                 <p className="text-sm text-danger">Couldn&apos;t generate receipt. Please try again.</p>
               ) : (
@@ -192,14 +170,38 @@ function ReceiptDrawerView({
           )}
         </div>
 
+        {/* Copy Image and Download Action Buttons */}
+        <div className="grid grid-cols-2 gap-3">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={copyImage}
+            disabled={!file}
+            className="w-full flex items-center justify-center gap-2 h-9 text-xs"
+          >
+            <Copy className="w-3.5 h-3.5" />
+            {copied ? 'Copied' : 'Copy Image'}
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={download}
+            disabled={!file}
+            className="w-full flex items-center justify-center gap-2 h-9 text-xs"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Download
+          </Button>
+        </div>
+
         {copied && (
-          <p role="status" className="rounded-lg bg-accent-soft p-3 text-xs font-medium text-accent-fg flex items-center gap-2">
+          <p role="status" className="rounded-lg bg-accent-soft p-3 text-xs font-medium text-accent-fg flex items-center gap-2 animate-fade-in">
             <Check className="w-4 h-4" /> Receipt image copied to clipboard!
           </p>
         )}
 
         {error && (
-          <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-xs text-destructive">
+          <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-xs text-destructive animate-fade-in">
             {error}
           </p>
         )}
@@ -207,175 +209,18 @@ function ReceiptDrawerView({
 
       <div className={footerClassName}>
         <div className="grid grid-cols-2 gap-3">
-          <Button
-            variant="outline"
-            size="lg"
-            onClick={copyImage}
-            disabled={!file}
-            className="w-full flex items-center justify-center gap-2"
-          >
-            <Copy className="w-4 h-4" />
-            {copied ? 'Copied' : 'Copy Image'}
-          </Button>
-          <Button
-            variant="default"
-            size="lg"
-            onClick={download}
-            disabled={!file}
-            className="w-full flex items-center justify-center gap-2"
-          >
-            <Download className="w-4 h-4" />
-            Download
-          </Button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-
-function VerificationCueView({
-  reference,
-  onViewGuide,
-  footerClassName,
-}: {
-  reference?: string;
-  onViewGuide: () => void;
-  footerClassName: string;
-}) {
-  const [copied, setCopied] = useState(false);
-
-  const copyRef = () => {
-    if (!reference) return;
-    navigator.clipboard?.writeText(reference);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
-
-  const steps = [
-    {
-      title: 'Transfer Sent',
-      desc: 'Narration reference generated and logged.',
-      status: 'complete' as const,
-    },
-    {
-      title: 'Automated Bank Verification',
-      desc: 'Listening for Nomba transfer credit webhook.',
-      status: 'active' as const,
-    },
-    {
-      title: 'Pass Activated',
-      desc: 'Pass activated & added to the check-in queue.',
-      status: 'pending' as const,
-    },
-    {
-      title: 'Front Desk Check-in',
-      desc: 'Show your screen or receipt upon arrival.',
-      status: 'pending' as const,
-    },
-  ];
-
-  return (
-    <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
-      <div className="overflow-y-auto overscroll-contain flex-1 px-6 py-5 space-y-6">
-        <div className="text-center space-y-2">
-          <div className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-warning/15 text-warning border border-warning/25 shadow-xs">
-            <Clock className="size-7 animate-pulse" />
-          </div>
-          <h3 className="font-display text-lg font-bold text-fg">Payment Verification</h3>
-          <p className="text-xs text-fg-2 max-w-xs mx-auto leading-relaxed">
-            We&apos;re verifying your bank transfer. Transfers are automatically confirmed via Nomba within 1–2 minutes.
-          </p>
-        </div>
-
-        {reference && (
-          <div className="rounded-xl border border-line bg-surface-2 p-3 flex items-center justify-between gap-3">
-            <div>
-              <div className="text-[11px] text-fg-3 uppercase tracking-wider font-semibold">Payment Reference</div>
-              <div className="font-mono text-sm font-bold text-fg mt-0.5">{reference}</div>
-            </div>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={copyRef}
-              className="gap-1.5 text-xs h-8"
-            >
-              {copied ? (
-                <>
-                  <Check className="size-3.5 text-success" />
-                  <span className="text-success font-medium">Copied</span>
-                </>
-              ) : (
-                <>
-                  <Copy className="size-3.5" />
-                  <span>Copy</span>
-                </>
-              )}
-            </Button>
-          </div>
-        )}
-
-        <div className="space-y-4">
-          <h4 className="text-xs font-semibold text-fg-3 uppercase tracking-wider">Verification Stepper</h4>
-          <div className="space-y-4 relative pl-3 before:absolute before:left-[17px] before:top-2 before:bottom-2 before:w-0.5 before:bg-line">
-            {steps.map((step, idx) => (
-              <div key={idx} className="relative flex items-start gap-3">
-                <div
-                  className={cn(
-                    'flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-bold transition-all relative z-10',
-                    step.status === 'complete' && 'bg-success text-on-accent ring-4 ring-surface',
-                    step.status === 'active' && 'bg-warning text-on-accent animate-pulse ring-4 ring-surface shadow-xs',
-                    step.status === 'pending' && 'bg-surface-3 text-fg-3 ring-4 ring-surface border border-line',
-                  )}
-                >
-                  {step.status === 'complete' ? (
-                    <Check className="size-3.5" />
-                  ) : step.status === 'active' ? (
-                    <Loader2 className="size-3.5 animate-spin" />
-                  ) : (
-                    <span>{idx + 1}</span>
-                  )}
-                </div>
-                <div className="pt-0.5 min-w-0">
-                  <p
-                    className={cn(
-                      'text-xs font-semibold leading-tight',
-                      step.status === 'complete' && 'text-success',
-                      step.status === 'active' && 'text-warning font-bold',
-                      step.status === 'pending' && 'text-fg-3',
-                    )}
-                  >
-                    {step.title}
-                  </p>
-                  <p className="text-[11px] text-fg-2 mt-0.5 leading-snug">{step.desc}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="rounded-xl border border-line bg-surface p-3 text-xs text-fg-2 leading-relaxed space-y-1">
-          <p className="font-semibold text-fg">Already at the workstation?</p>
-          <p className="text-fg-3">
-            Front desk staff can also look up your payment reference manually on their console to check you in instantly.
-          </p>
-        </div>
-      </div>
-
-      <div className={footerClassName}>
-        <div className="grid grid-cols-2 gap-3">
           <a
-            href={whatsappLink(`Hi Megatron's team, I just made a transfer with reference ${reference || ''}`)}
+            href={whatsappLink("Hi Megatron's team, I'm checking my receipt.")}
             target="_blank"
             rel="noopener noreferrer"
             className="flex items-center justify-center gap-2 rounded-xl border border-line bg-surface-2 hover:bg-surface-3 active:bg-surface-3 py-2.5 px-3 text-xs font-semibold text-fg transition-colors touch:min-h-11"
           >
             <MessageCircle className="w-4 h-4 text-success" />
-            <span>WhatsApp Desk</span>
+            <span>Message Admin</span>
           </a>
           <Button
             variant="default"
-            onClick={onViewGuide}
+            onClick={onGoToGuide}
             className="gap-1.5 text-xs font-semibold touch:min-h-11"
           >
             <span>Workspace Guide</span>
@@ -605,7 +450,7 @@ function ReviewCueView({
             className="w-full"
             onClick={() => {
               onClose();
-              router.push('/plans');
+              router.push('/catalog');
             }}
           >
             Browse Passes
@@ -797,7 +642,7 @@ function SupportDrawerView({
           <p>High-speed fiber connectivity is available across all workstation zones.</p>
           <div className="rounded-xl border border-line bg-surface-2 p-2.5 flex items-center justify-between gap-3">
             <div>
-              <p className="text-[11px] text-fg-3 font-medium">Network: <span className="font-semibold text-fg">Megatron\'s Workstation 2</span></p>
+              <p className="text-[11px] text-fg-3 font-medium">Network: <span className="font-semibold text-fg">Megatron&apos;s Workstation 2</span></p>
               <p className="text-[11px] text-fg-3 font-medium mt-0.5">Password: <span className="font-mono font-semibold text-accent-fg">Abiodun120@</span></p>
             </div>
             <Button
@@ -967,6 +812,15 @@ function SupportDrawerView({
   );
 }
 
+function generatePaymentRef(): string {
+  try {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+      return `MGT-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
+    }
+  } catch {}
+  return `MGT-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
+}
+
 export function CartDrawer() {
   const router = useRouter();
   const { user } = useAuth();
@@ -976,31 +830,26 @@ export function CartDrawer() {
     items,
     updateQuantity,
     cartTotal,
+    clearCart,
     addItem,
     viewState,
     setViewState,
     drawerTab,
     setDrawerTab,
     activeCue,
-    setActiveCue,
-    openCue,
     resetCheckout,
     notifyOrderPlaced,
     activeReceiptPurchaseId,
+    setActiveReceiptPurchaseId,
   } = useCart();
   const online = useOnline();
 
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const { updateProfile } = useAuth();
-  const [inlineName, setInlineName] = useState(user?.name || '');
-  const [inlinePhone, setInlinePhone] = useState(user?.phone || '');
+  const [inlineName, setInlineName] = useState(() => user?.name || '');
+  const [inlinePhone, setInlinePhone] = useState(() => user?.phone || '');
   const [savingInlineProfile, setSavingInlineProfile] = useState(false);
   const [inlineProfileError, setInlineProfileError] = useState('');
-
-  useEffect(() => {
-    if (user?.name) setInlineName(user.name);
-    if (user?.phone) setInlinePhone(user.phone);
-  }, [user]);
 
   const [isPreparing, setIsPreparing] = useState(false);
   const [bankDetailsFailed, setBankDetailsFailed] = useState(false);
@@ -1008,15 +857,77 @@ export function CartDrawer() {
   const [error, setError] = useState<string | null>(null);
   const [addOns, setAddOns] = useState<AddOn[] | null>(null);
   const [addOnsFailed, setAddOnsFailed] = useState(false);
-  const successIconRef = useRef<HTMLDivElement>(null);
 
   // Checkout state (only saved to DB on Finish)
   const [checkoutReference, setCheckoutReference] = useState('');
   // One key per checkout, so retrying after a dropped connection can't create a second order.
   const [idempotencyKey, setIdempotencyKey] = useState('');
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [purchases, setPurchases] = useState<PurchaseResult[]>([]);
   const [paymentInstructions, setPaymentInstructions] = useState<PaymentInstructions | null>(null);
+
+  // Status view state & real-time verification listening
+  const { subscribe } = useRealtime();
+  const [isPaymentConfirmed, setIsPaymentConfirmed] = useState(false);
+  const [confirmedAt, setConfirmedAt] = useState<Date | null>(null);
+  const [confirmedPurchaseId, setConfirmedPurchaseId] = useState<string | null>(null);
+  const [orderSubmittedAt, setOrderSubmittedAt] = useState<Date | null>(null);
+
+  const markConfirmed = useCallback((purchaseId?: string) => {
+    setIsPaymentConfirmed(true);
+    setConfirmedAt(new Date());
+    if (purchaseId) {
+      setConfirmedPurchaseId(purchaseId);
+      setActiveReceiptPurchaseId(purchaseId);
+    }
+    clearCart(); // Empty cart from local storage and state upon confirmation
+  }, [clearCart, setActiveReceiptPurchaseId]);
+
+  // Real-time event listener for automated bank verification
+  useEffect(() => {
+    if (viewState !== 'success' || isPaymentConfirmed) return;
+
+    const unsub = subscribe('PURCHASE_VERIFIED', (data) => {
+      const incomingRef = data.paymentReference;
+      const incomingId = data.purchaseId;
+      const currentRef = checkoutReference || paymentInstructions?.paymentReference || purchases[0]?.paymentInstructions?.paymentReference;
+      const currentId = confirmedPurchaseId || purchases[0]?.id;
+
+      if (!incomingRef && !incomingId) {
+        markConfirmed();
+      } else if ((incomingRef && incomingRef === currentRef) || (incomingId && incomingId === currentId)) {
+        markConfirmed(incomingId);
+      }
+    });
+
+    return unsub;
+  }, [viewState, isPaymentConfirmed, checkoutReference, paymentInstructions, purchases, confirmedPurchaseId, subscribe, markConfirmed]);
+
+  // Polling fallback to ensure prompt status update even if websocket drops
+  useEffect(() => {
+    if (viewState !== 'success' || isPaymentConfirmed) return;
+
+    const interval = setInterval(async () => {
+      try {
+        const res = await fetchApi<Page<ApiPurchase>>('/me/purchases');
+        const currentRef = checkoutReference || paymentInstructions?.paymentReference || purchases[0]?.paymentInstructions?.paymentReference;
+        const currentId = confirmedPurchaseId || purchases[0]?.id;
+
+        const match = res.items?.find(
+          (p) =>
+            (currentId && p.id === currentId) ||
+            (currentRef && p.paymentReference === currentRef),
+        );
+
+        if (match && match.status === 'VERIFIED') {
+          markConfirmed(match.id);
+        }
+      } catch {
+        // Ignore polling errors
+      }
+    }, 2500);
+
+    return () => clearInterval(interval);
+  }, [viewState, isPaymentConfirmed, checkoutReference, paymentInstructions, purchases, confirmedPurchaseId, markConfirmed]);
 
   // Add-ons are plans in the catalog, so they carry real ids and prices and are paid for in the same order.
   const loadAddOns = () =>
@@ -1069,9 +980,10 @@ export function CartDrawer() {
     }
     const { bankName, accountName, accountNumber } = destination;
 
-    const ref = `MGT-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
+    const ref = generatePaymentRef();
+    const idKey = generateIdempotencyKey();
     setCheckoutReference(ref);
-    setIdempotencyKey(crypto.randomUUID());
+    setIdempotencyKey(idKey);
     setPaymentInstructions({
       bankName,
       accountName,
@@ -1080,7 +992,6 @@ export function CartDrawer() {
       amountKobo: cartTotal,
       currency: 'NGN',
     });
-    setSelectedFile(null);
     setViewState('checkout');
   };
 
@@ -1088,8 +999,47 @@ export function CartDrawer() {
   const handleFinishOrder = async () => {
     setIsSubmitting(true);
     setError(null);
+
+    if (!user) {
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('mg_open_cart_after_login', 'true');
+      }
+      setIsDrawerOpen(false);
+      router.push('/sign-in?from=purchase');
+      setIsSubmitting(false);
+      return;
+    }
+
+    if (!user.name || !user.phone) {
+      setError('Please complete your name and phone number before placing your order.');
+      setViewState('cart');
+      setIsSubmitting(false);
+      return;
+    }
+
+    const orderItems = items.filter((i) => i.type === 'plan' || i.type === 'misc');
+    if (!orderItems.length) {
+      if (confirmedPurchaseId || purchases.length > 0) {
+        setViewState('success');
+        setIsSubmitting(false);
+        return;
+      }
+      setError('Your cart is empty. Please select a pass to continue.');
+      setViewState('cart');
+      setIsSubmitting(false);
+      return;
+    }
+
+    const ref = (checkoutReference && checkoutReference.trim()) ? checkoutReference.trim() : generatePaymentRef();
+    if (!checkoutReference) {
+      setCheckoutReference(ref);
+    }
+    const key = (idempotencyKey && idempotencyKey.trim()) ? idempotencyKey.trim() : generateIdempotencyKey();
+    if (!idempotencyKey) {
+      setIdempotencyKey(key);
+    }
+
     try {
-      const orderItems = items.filter((i) => i.type === 'plan' || i.type === 'misc');
       const res = await fetchApi<{
         paymentReference: string;
         totalAmountKobo: number;
@@ -1097,18 +1047,59 @@ export function CartDrawer() {
         purchases: PurchaseResult[];
       }>('/purchases/checkout', {
         method: 'POST',
-        headers: { 'Idempotency-Key': idempotencyKey },
+        headers: { 'Idempotency-Key': key },
         body: JSON.stringify({
           items: orderItems.map((i) => ({ planId: i.id, quantity: i.quantity })),
-          paymentReference: checkoutReference,
+          paymentReference: ref,
         }),
       });
 
-      setPurchases(res.purchases || []);
+      const newPurchases = res.purchases || [];
+      setPurchases(newPurchases);
+      const firstPurchaseId = newPurchases[0]?.id || null;
+      if (firstPurchaseId) {
+        setConfirmedPurchaseId(firstPurchaseId);
+        setActiveReceiptPurchaseId(firstPurchaseId);
+      }
+      setOrderSubmittedAt(new Date());
+
+      const isNowVerified = newPurchases.some(
+        (p) => p.status === 'VERIFIED'
+      );
+      if (isNowVerified) {
+        setIsPaymentConfirmed(true);
+        setConfirmedAt(new Date());
+        clearCart();
+      } else {
+        setIsPaymentConfirmed(false);
+        setConfirmedAt(null);
+      }
+
       notifyOrderPlaced();
-      openCue('verification');
-    } catch (err) {
-      setError(errorMessage(err, 'Failed to complete order. Please try again.'));
+      setViewState('success');
+      setDrawerTab('cart');
+    } catch (err: unknown) {
+      const msg = errorMessage(err, 'Failed to complete order. Please try again.');
+      const errCode = (err as { code?: string })?.code;
+
+      // If the backend indicates this payment reference was already recorded
+      // (e.g. quick double-tap or retrying after a delayed network roundtrip),
+      // the order is already in the database. Transition smoothly to status view!
+      if (
+        msg.toLowerCase().includes('already belongs to an order') ||
+        msg.toLowerCase().includes('already used') ||
+        errCode === 'INVALID_STATE'
+      ) {
+        setOrderSubmittedAt(new Date());
+        setViewState('success');
+        setDrawerTab('cart');
+        notifyOrderPlaced();
+        return;
+      }
+
+      // Generate a fresh idempotency key so the user can cleanly retry without 400 Idempotency issues
+      setIdempotencyKey(generateIdempotencyKey());
+      setError(msg);
     } finally {
       setIsSubmitting(false);
     }
@@ -1122,15 +1113,6 @@ export function CartDrawer() {
   const footer = 'p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] border-t border-line bg-surface shrink-0';
 
   const renderGuideContent = () => {
-    if (activeCue === 'verification') {
-      return (
-        <VerificationCueView
-          reference={checkoutReference || paymentInstructions?.paymentReference || purchases[0]?.paymentInstructions?.paymentReference}
-          onViewGuide={() => setActiveCue('workspace')}
-          footerClassName={footer}
-        />
-      );
-    }
     if (activeCue === 'review') {
       return (
         <ReviewCueView
@@ -1146,32 +1128,239 @@ export function CartDrawer() {
     );
   };
 
+  function formatStepTime(date?: Date | null) {
+    if (!date) return '';
+    return date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true });
+  }
+
   const renderCartTabContent = () => {
+    // 1. Receipt View on Cart Tab
+    if (viewState === 'receipt') {
+      const receiptId = activeReceiptPurchaseId || confirmedPurchaseId || purchases[0]?.id;
+      return (
+        <ReceiptCartView
+          purchaseId={receiptId || ''}
+          footerClassName={footer}
+          onGoToGuide={() => setDrawerTab('guide')}
+        />
+      );
+    }
+
+    // 2. Status View (Verification Process only) on Cart Tab
+    if (viewState === 'success') {
+      const ref = checkoutReference || paymentInstructions?.paymentReference || purchases[0]?.paymentInstructions?.paymentReference;
+      const transferSentTime = formatStepTime(orderSubmittedAt || new Date());
+      const verifiedTime = formatStepTime(confirmedAt || new Date());
+
+      const verificationSteps = [
+        {
+          title: 'Transfer Sent',
+          desc: 'Narration reference generated and logged.',
+          status: 'complete' as const,
+          timestamp: (
+            <span className="text-[11px] font-mono text-fg-3">
+              {transferSentTime}
+            </span>
+          ),
+        },
+        {
+          title: 'Automated Bank Verification',
+          desc: isPaymentConfirmed
+            ? 'Payment confirmed via Nomba webhook.'
+            : 'Listening for Nomba transfer credit webhook.',
+          status: isPaymentConfirmed ? ('complete' as const) : ('active' as const),
+          timestamp: isPaymentConfirmed ? (
+            <span className="text-[11px] font-mono text-success font-medium">
+              {verifiedTime}
+            </span>
+          ) : (
+            <span className="text-[11px] font-mono text-warning font-medium flex items-center gap-1 justify-end">
+              <Loader2 className="size-3 animate-spin" /> Verifying
+            </span>
+          ),
+        },
+        {
+          title: 'Pass Activated',
+          desc: isPaymentConfirmed
+            ? 'Pass activated & added to the check-in queue.'
+            : 'Pass will activate once payment confirms.',
+          status: isPaymentConfirmed ? ('complete' as const) : ('pending' as const),
+          timestamp: isPaymentConfirmed ? (
+            <span className="text-[11px] font-mono text-success font-medium">
+              {verifiedTime}
+            </span>
+          ) : (
+            <span className="text-[11px] text-fg-3 font-mono">Pending</span>
+          ),
+        },
+        {
+          title: 'Front Desk Check-in',
+          desc: 'Show your screen or receipt upon arrival.',
+          status: 'pending' as const,
+          timestamp: (
+            <span className="text-[11px] text-fg-3 font-mono">
+              {isPaymentConfirmed ? 'Ready' : 'Next'}
+            </span>
+          ),
+        },
+      ];
+
+      return (
+        <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
+          <div className="overflow-y-auto overscroll-contain flex-1 px-6 py-5 space-y-5">
+            {/* Verification Process Header & Reference */}
+            <div className="flex items-center justify-between">
+              <h3 className="font-display text-sm font-semibold text-fg">Verification Process</h3>
+              {ref && (
+                <div className="flex items-center gap-1.5">
+                  <span className="font-mono text-xs font-bold text-accent-fg">{ref}</span>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    aria-label="Copy reference"
+                    className="h-6 w-6 p-0"
+                    onClick={() => handleCopy('status-ref', ref)}
+                  >
+                    {copiedField === 'status-ref' ? (
+                      <Check className="!size-3 text-success" />
+                    ) : (
+                      <Copy className="!size-3 text-fg-3" />
+                    )}
+                  </Button>
+                </div>
+              )}
+            </div>
+
+            {/* Stepper with Timestamps on the Right */}
+            <div className="rounded-xl border border-line bg-surface p-4">
+              <div className="space-y-4 relative pl-3 before:absolute before:left-[17px] before:top-2 before:bottom-2 before:w-0.5 before:bg-line">
+                {verificationSteps.map((step, idx) => (
+                  <div key={idx} className="relative flex items-start justify-between gap-3">
+                    <div className="flex items-start gap-3 min-w-0">
+                      <div
+                        className={cn(
+                          'flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-bold transition-all relative z-10',
+                          step.status === 'complete' && 'bg-success text-on-accent ring-4 ring-surface',
+                          step.status === 'active' && 'bg-warning text-on-accent animate-pulse ring-4 ring-surface shadow-xs',
+                          step.status === 'pending' && 'bg-surface-3 text-fg-3 ring-4 ring-surface border border-line',
+                        )}
+                      >
+                        {step.status === 'complete' ? (
+                          <Check className="size-3.5" />
+                        ) : step.status === 'active' ? (
+                          <Loader2 className="size-3.5 animate-spin" />
+                        ) : (
+                          <span>{idx + 1}</span>
+                        )}
+                      </div>
+                      <div className="pt-0.5 min-w-0">
+                        <p
+                          className={cn(
+                            'text-xs font-semibold leading-tight',
+                            step.status === 'complete' && 'text-success',
+                            step.status === 'active' && 'text-warning font-bold',
+                            step.status === 'pending' && 'text-fg-3',
+                          )}
+                        >
+                          {step.title}
+                        </p>
+                        <p className="text-[11px] text-fg-2 mt-0.5 leading-snug">{step.desc}</p>
+                      </div>
+                    </div>
+                    <div className="pt-1 shrink-0 text-right">
+                      {step.timestamp}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Note talking about the whole process */}
+            {!isPaymentConfirmed ? (
+              <div className="rounded-xl border border-line bg-surface-2 p-3.5 text-xs text-fg-2 leading-relaxed space-y-1">
+                <p className="font-semibold text-fg">Automated Transfer Verification</p>
+                <p className="text-fg-3 leading-normal">
+                  Your payment is being automatically verified with Nomba. Once confirmed, your pass activates immediately. If you experience any delays or get stuck anywhere, please message our admin on WhatsApp.
+                </p>
+              </div>
+            ) : (
+              <div className="rounded-xl border border-success/30 bg-success-soft p-3.5 text-xs text-success leading-relaxed space-y-1 animate-fade-in">
+                <p className="font-semibold flex items-center gap-1.5 text-success">
+                  <Check className="size-4 shrink-0 text-success" />
+                  Payment Confirmed!
+                </p>
+                <p className="text-fg-2 leading-normal">
+                  Your transfer has been verified and your pass is now active. Tap <strong className="text-fg font-semibold">View Receipt</strong> below to view, download, or copy your official receipt.
+                </p>
+              </div>
+            )}
+          </div>
+
+          {/* Footer buttons: Back or Message Admin / View Receipt */}
+          <div className={footer}>
+            {!isPaymentConfirmed ? (
+              <div className="flex gap-2.5">
+                <Button
+                  variant="secondary"
+                  size="lg"
+                  onClick={() => {
+                    setViewState('checkout');
+                    setError(null);
+                  }}
+                  className="shrink-0"
+                >
+                  Back
+                </Button>
+                <a
+                  href={whatsappLink(`Hi Megatron's team, I need help with my payment reference ${ref || ''}`)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex-1 flex items-center justify-center gap-2 rounded-xl border border-line bg-surface-2 hover:bg-surface-3 active:bg-surface-3 py-3 px-4 text-sm font-semibold text-fg transition-colors touch:min-h-11"
+                >
+                  <MessageCircle className="w-4 h-4 text-success" />
+                  <span>Message Admin</span>
+                </a>
+              </div>
+            ) : (
+              <div className="flex gap-2.5">
+                <Button
+                  variant="secondary"
+                  size="lg"
+                  onClick={resetCheckout}
+                  className="shrink-0"
+                >
+                  Done
+                </Button>
+                <Button
+                  size="lg"
+                  onClick={() => {
+                    clearCart();
+                    const targetId = confirmedPurchaseId || purchases[0]?.id;
+                    if (targetId) setActiveReceiptPurchaseId(targetId);
+                    setViewState('receipt');
+                  }}
+                  className="flex-1 gap-1.5 font-semibold"
+                >
+                  <span>View Receipt</span>
+                  <ArrowRight className="w-4 h-4" />
+                </Button>
+              </div>
+            )}
+          </div>
+        </div>
+      );
+    }
+
+    // 3. Checkout Payment View on Cart Tab (Automated verification notice tag removed)
     if (viewState === 'checkout') {
       const pi = paymentInstructions;
 
       return (
         <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
-          <div className="px-6 pb-4 flex items-center gap-3 border-b border-line shrink-0">
-            <button
-              onClick={() => {
-                setViewState('cart');
-                setSelectedFile(null);
-                setError(null);
-              }}
-              disabled={isSubmitting}
-              aria-label="Back to cart"
-              className={cn(iconButton, '-ml-1 disabled:opacity-45')}
-            >
-              <ArrowLeft className="w-4 h-4" />
-            </button>
-            <h2 className="font-display text-xl font-semibold text-fg">Payment</h2>
-          </div>
-
-          <div className="overflow-y-auto overscroll-contain flex-1 px-6 py-4 space-y-6">
+          <div className="overflow-y-auto overscroll-contain flex-1 px-6 py-4 space-y-5">
             {/* Order Summary */}
             <section>
-              <h3 className="font-display text-sm font-semibold text-fg mb-3">Order Summary</h3>
+              <h3 className="font-display text-sm font-semibold text-fg mb-2.5">Order Summary</h3>
               <Card className="rounded-xl">
                 <CardContent className="p-3 space-y-2">
                   {items.map((item) => (
@@ -1192,79 +1381,98 @@ export function CartDrawer() {
               </Card>
             </section>
 
-            {/* Bank Details */}
+            {/* Bank Details (Single-line items) */}
             {pi && (
-              <section>
-                <h3 className="font-display text-sm font-semibold text-fg mb-3">Bank Transfer Details</h3>
-                <Card className="rounded-xl bg-accent-soft border-transparent">
-                  <CardHeader className="pb-3 px-4 pt-4">
-                    <CardTitle className="text-sm text-fg">
-                      Transfer exactly <span className="font-mono text-accent-fg">{formatKobo(pi.amountKobo)}</span>
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent className="space-y-3 px-4 pb-4">
-                    <div className="bg-surface p-3 rounded-lg border border-line space-y-3">
-                      <div>
-                        <div className="text-[11px] text-fg-3 uppercase tracking-[0.06em] mb-0.5">Bank Name</div>
-                        <div className="text-sm font-medium text-fg">{pi.bankName}</div>
-                      </div>
-                      <div>
-                        <div className="text-[11px] text-fg-3 uppercase tracking-[0.06em] mb-0.5">Account Number</div>
-                        <div className="flex items-center justify-between">
-                          <div className="font-mono text-lg font-semibold text-fg">{pi.accountNumber}</div>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            aria-label={copiedField === 'account' ? 'Account number copied' : 'Copy account number'}
-                            className="h-8 w-8 px-0 touch:h-11 touch:w-11"
-                            onClick={() => handleCopy('account', pi.accountNumber)}
-                          >
-                            {copiedField === 'account' ? <Check className="!size-3.5 text-success" /> : <Copy className="!size-3.5" />}
-                          </Button>
-                        </div>
-                      </div>
-                      <div>
-                        <div className="text-[11px] text-fg-3 uppercase tracking-[0.06em] mb-0.5">Account Name</div>
-                        <div className="text-sm font-medium text-fg">{pi.accountName}</div>
-                      </div>
-                      <div>
-                        <div className="text-[11px] text-fg-3 uppercase tracking-[0.06em] mb-0.5">Payment Reference</div>
-                        <div className="flex items-center justify-between">
-                          <div className="font-mono text-sm font-semibold text-fg">{pi.paymentReference}</div>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            aria-label={copiedField === 'reference' ? 'Payment reference copied' : 'Copy payment reference'}
-                            className="h-8 w-8 px-0 touch:h-11 touch:w-11"
-                            onClick={() => handleCopy('reference', pi.paymentReference)}
-                          >
-                            {copiedField === 'reference' ? <Check className="!size-3.5 text-success" /> : <Copy className="!size-3.5" />}
-                          </Button>
-                        </div>
-                      </div>
+              <section className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-display text-sm font-semibold text-fg">Bank Transfer Details</h3>
+                  <span className="text-xs text-fg-2">
+                    Pay exactly <strong className="font-mono font-bold text-accent-fg">{formatKobo(pi.amountKobo)}</strong>
+                  </span>
+                </div>
+                <div className="rounded-xl border border-line bg-surface p-3.5 space-y-2.5 text-xs">
+                  {/* Bank Name */}
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-[11px] font-semibold text-fg-3 uppercase tracking-wider shrink-0">
+                      Bank Name
+                    </span>
+                    <span className="font-medium text-fg text-right truncate">
+                      {pi.bankName}
+                    </span>
+                  </div>
+
+                  <div className="border-t border-line/60" />
+
+                  {/* Account Number */}
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-[11px] font-semibold text-fg-3 uppercase tracking-wider shrink-0">
+                      Account Number
+                    </span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="font-mono text-sm font-bold text-fg">
+                        {pi.accountNumber}
+                      </span>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        aria-label={copiedField === 'account' ? 'Account number copied' : 'Copy account number'}
+                        className="h-7 w-7 p-0 touch:h-9 touch:w-9"
+                        onClick={() => handleCopy('account', pi.accountNumber)}
+                      >
+                        {copiedField === 'account' ? (
+                          <Check className="!size-3 text-success" />
+                        ) : (
+                          <Copy className="!size-3" />
+                        )}
+                      </Button>
                     </div>
-                    <p className="text-xs text-fg-2">Use the payment reference above as your transfer narration so we can identify your payment.</p>
-                  </CardContent>
-                </Card>
+                  </div>
+
+                  <div className="border-t border-line/60" />
+
+                  {/* Account Name */}
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-[11px] font-semibold text-fg-3 uppercase tracking-wider shrink-0">
+                      Account Name
+                    </span>
+                    <span className="font-medium text-fg text-right truncate">
+                      {pi.accountName}
+                    </span>
+                  </div>
+
+                  <div className="border-t border-line/60" />
+
+                  {/* Payment Reference */}
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-[11px] font-semibold text-fg-3 uppercase tracking-wider shrink-0">
+                      Payment Reference
+                    </span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="font-mono text-xs font-bold text-accent-fg">
+                        {pi.paymentReference}
+                      </span>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        aria-label={copiedField === 'reference' ? 'Payment reference copied' : 'Copy payment reference'}
+                        className="h-7 w-7 p-0 touch:h-9 touch:w-9"
+                        onClick={() => handleCopy('reference', pi.paymentReference)}
+                      >
+                        {copiedField === 'reference' ? (
+                          <Check className="!size-3 text-success" />
+                        ) : (
+                          <Copy className="!size-3" />
+                        )}
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+                <p className="text-[11px] text-fg-3 leading-snug px-0.5">
+                  Use the payment reference above as your transfer narration so your payment can be verified automatically.
+                </p>
               </section>
             )}
 
-            {/* Automated Verification Notice */}
-            <section>
-              <div className="bg-surface border border-line rounded-xl p-4 space-y-2">
-                <div className="flex items-start gap-3">
-                  <div className="w-8 h-8 rounded-full bg-accent-soft flex items-center justify-center text-accent-fg shrink-0 mt-0.5">
-                    <CheckCircle className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <h4 className="font-display text-sm font-semibold text-fg">Automated Payment Verification</h4>
-                    <p className="text-xs text-fg-2 mt-1">
-                      No receipt upload needed! After making your transfer with the reference above as the description, click below. Nomba will automatically verify your payment.
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </section>
             {error && (
               <p role="alert" className="text-danger text-sm text-center">{error}</p>
             )}
@@ -1274,26 +1482,40 @@ export function CartDrawer() {
             {!online && (
               <p className="text-xs text-danger text-center mb-3">You&apos;re offline. Reconnect to finish your order.</p>
             )}
-            <Button
-              size="lg"
-              onClick={handleFinishOrder}
-              disabled={isSubmitting || !online}
-              className="w-full"
-            >
-              {isSubmitting ? (
-                <><Loader2 className="animate-spin" /> Submitting Order...</>
-              ) : error ? (
-                'Try Again'
-              ) : (
-                "I've Made the Transfer"
-              )}
-            </Button>
+            <div className="flex gap-2.5">
+              <Button
+                variant="secondary"
+                size="lg"
+                onClick={() => {
+                  setViewState('cart');
+                  setError(null);
+                }}
+                disabled={isSubmitting}
+                className="shrink-0"
+              >
+                Back
+              </Button>
+              <Button
+                size="lg"
+                onClick={handleFinishOrder}
+                disabled={isSubmitting || !online}
+                className="flex-1"
+              >
+                {isSubmitting ? (
+                  <><Loader2 className="animate-spin" /> Submitting Order...</>
+                ) : error ? (
+                  'Try Again'
+                ) : (
+                  "I've Made the Transfer"
+                )}
+              </Button>
+            </div>
           </div>
         </div>
       );
     }
 
-    // Default 'cart' view
+    // 3. Default 'cart' View
     const planItems = items.filter(i => i.type === 'plan');
     const miscItems = items.filter(i => i.type === 'misc');
     return (
@@ -1310,7 +1532,10 @@ export function CartDrawer() {
             <Button
               variant="secondary"
               className="mt-2"
-              onClick={closeDrawer}
+              onClick={() => {
+                closeDrawer();
+                router.push('/catalog');
+              }}
             >
               Browse Catalog
             </Button>
@@ -1322,35 +1547,37 @@ export function CartDrawer() {
               {planItems.length > 0 && (
                 <div className="space-y-3">
                   <h3 className="text-[11px] font-semibold text-fg-3 uppercase tracking-[0.06em]">Passes &amp; Plans</h3>
-                  {planItems.map(item => (
-                    <div
-                      key={item.id}
-                      className={cn(
-                        'flex items-center justify-between gap-3 bg-surface p-3 rounded-xl border border-line',
-                        item.premium && 'vip-surface',
-                      )}
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <PlanIcon plan={{ icon: item.icon, title: item.name }} />
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                            <span className="font-semibold text-fg">{item.name}</span>
-                            {item.premium && <VipBadge />}
+                  <div className="space-y-2.5">
+                    {planItems.map(item => (
+                      <div
+                        key={item.id}
+                        className={cn(
+                          'flex items-center justify-between gap-3 bg-surface p-3 rounded-xl border border-line',
+                          item.premium && 'vip-surface',
+                        )}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <PlanIcon plan={{ icon: item.icon, title: item.name }} />
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                              <span className="font-semibold text-fg">{item.name}</span>
+                              {item.premium && <VipBadge />}
+                            </div>
+                            <div className="font-mono text-sm font-semibold text-fg-2">{item.priceKobo === 0 ? 'Custom' : formatKobo(item.priceKobo)}</div>
                           </div>
-                          <div className="font-mono text-sm font-semibold text-fg-2">{item.priceKobo === 0 ? 'Custom' : formatKobo(item.priceKobo)}</div>
+                        </div>
+                        <div className="flex items-center gap-1 bg-surface-2 rounded-lg border border-line p-0.5 shrink-0">
+                          <button onClick={() => updateQuantity(item.id, -1)} aria-label="Remove one" className={stepperButton}><Minus className="w-4 h-4" /></button>
+                          <span className="w-5 text-center font-mono text-sm font-semibold" aria-live="polite">{item.quantity}</span>
+                          <button onClick={() => updateQuantity(item.id, 1)} aria-label="Add one" className={stepperButton}><Plus className="w-4 h-4" /></button>
                         </div>
                       </div>
-                      <div className="flex items-center gap-1 bg-surface-2 rounded-lg border border-line p-0.5">
-                        <button onClick={() => updateQuantity(item.id, -1)} aria-label={`Remove one ${item.name}`} className={stepperButton}><Minus className="w-4 h-4" /></button>
-                        <span className="w-5 text-center font-mono text-sm font-semibold" aria-live="polite">{item.quantity}</span>
-                        <button onClick={() => updateQuantity(item.id, 1)} aria-label={`Add one ${item.name}`} className={stepperButton}><Plus className="w-4 h-4" /></button>
-                      </div>
-                    </div>
-                  ))}
+                    ))}
+                  </div>
                 </div>
               )}
 
-              {/* Extras/Misc */}
+              {/* Extras/Misc as Line Cards */}
               <div className="space-y-3">
                 <h3 className="text-[11px] font-semibold text-fg-3 uppercase tracking-[0.06em]">Add-Ons &amp; Equipment</h3>
                 {addOnsFailed ? (
@@ -1362,66 +1589,90 @@ export function CartDrawer() {
                     }}
                   />
                 ) : addOns === null ? (
-                  <div className="grid grid-cols-2 gap-3" aria-busy="true">
+                  <div className="space-y-2.5" aria-busy="true">
                     <span className="sr-only">Loading add-ons...</span>
                     {[0, 1].map((i) => (
-                      <div key={i} className="bg-surface p-3 rounded-xl border border-line space-y-3">
-                        <div className="flex items-start gap-2">
+                      <div key={i} className="bg-surface p-3 rounded-xl border border-line flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-3 flex-1">
                           <Skeleton className="size-9 rounded-lg" />
-                          <div className="space-y-2 flex-1">
-                            <Skeleton className="h-3.5 w-full" />
-                            <Skeleton className="h-3 w-12 bg-surface-2" />
+                          <div className="space-y-1.5 flex-1">
+                            <Skeleton className="h-3.5 w-32" />
+                            <Skeleton className="h-3 w-16 bg-surface-2" />
                           </div>
                         </div>
-                        <Skeleton className="h-9 w-full rounded-[10px] bg-surface-2" />
+                        <Skeleton className="h-8 w-16 rounded-lg bg-surface-2" />
                       </div>
                     ))}
                   </div>
                 ) : addOns.length === 0 ? (
                   <p className="text-xs text-fg-3">No add-ons are available right now.</p>
                 ) : (
-                  <div className="grid grid-cols-2 gap-3">
-                    {addOns.map(addOn => (
-                      <div key={addOn.id} className="bg-surface p-3 rounded-xl border border-line flex flex-col justify-between gap-3">
-                        <div className="flex items-start gap-2">
-                          <PlanIcon plan={{ icon: addOn.icon, type: 'ADDON' }} size="sm" />
-                          <div>
-                            <div className="text-sm font-semibold text-fg leading-tight">{addOn.name}</div>
-                            <div className="font-mono text-xs text-fg-2 font-semibold mt-1">{formatKobo(addOn.priceKobo)}</div>
-                          </div>
-                        </div>
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          className="w-full text-xs"
-                          onClick={() => addItem({ id: addOn.id, name: addOn.name, priceKobo: addOn.priceKobo, type: 'misc', icon: addOn.icon })}
-                        >
-                          Add to Cart
-                        </Button>
-                      </div>
-                    ))}
-                  </div>
-                )}
+                  <div className="space-y-2.5">
+                    {addOns.map((addOn) => {
+                      const cartMiscItem = miscItems.find((i) => i.id === addOn.id);
+                      const quantity = cartMiscItem ? cartMiscItem.quantity : 0;
 
-                {/* Show added misc items */}
-                {miscItems.length > 0 && (
-                  <div className="mt-4 space-y-2">
-                    {miscItems.map(item => (
-                      <div key={item.id} className="flex items-center justify-between gap-3 bg-surface p-2.5 rounded-lg border border-line">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <PlanIcon plan={{ icon: item.icon, title: item.name, type: 'ADDON' }} size="xs" />
-                          <span className="text-sm text-fg-2 truncate">{item.name}</span>
+                      return (
+                        <div
+                          key={addOn.id}
+                          className="flex items-center justify-between gap-3 bg-surface p-3 rounded-xl border border-line"
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <PlanIcon plan={{ icon: addOn.icon, type: 'ADDON' }} />
+                            <div className="min-w-0">
+                              <div className="font-semibold text-fg text-sm truncate">{addOn.name}</div>
+                              <div className="font-mono text-xs font-semibold text-fg-2 mt-0.5">
+                                {formatKobo(addOn.priceKobo)}
+                              </div>
+                            </div>
+                          </div>
+
+                          {quantity === 0 ? (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              className="h-8 px-3 text-xs font-semibold rounded-lg shrink-0 cursor-pointer"
+                              onClick={() =>
+                                addItem({
+                                  id: addOn.id,
+                                  name: addOn.name,
+                                  priceKobo: addOn.priceKobo,
+                                  type: 'misc',
+                                  icon: addOn.icon,
+                                })
+                              }
+                            >
+                              Add
+                            </Button>
+                          ) : (
+                            <div className="flex items-center gap-1 bg-surface-2 rounded-lg border border-line p-0.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => updateQuantity(addOn.id, -1)}
+                                aria-label="Remove one"
+                                className={stepperButton}
+                              >
+                                <Minus className="w-4 h-4" />
+                              </button>
+                              <span
+                                className="w-5 text-center font-mono text-sm font-semibold"
+                                aria-live="polite"
+                              >
+                                {quantity}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => updateQuantity(addOn.id, 1)}
+                                aria-label="Add one"
+                                className={stepperButton}
+                              >
+                                <Plus className="w-4 h-4" />
+                              </button>
+                            </div>
+                          )}
                         </div>
-                        <div className="flex items-center gap-2">
-                           <div className="font-mono text-fg text-sm font-semibold">{formatKobo(item.priceKobo * item.quantity)}</div>
-                           <div className="flex items-center gap-0.5 bg-surface-2 rounded-md border border-line p-0.5">
-                             <button onClick={() => updateQuantity(item.id, -1)} aria-label={`Remove one ${item.name}`} className={stepperButton}><Minus className="w-3 h-3" /></button>
-                             <span className="w-4 text-center font-mono text-xs font-semibold" aria-live="polite">{item.quantity}</span>
-                             <button onClick={() => updateQuantity(item.id, 1)} aria-label={`Add one ${item.name}`} className={stepperButton}><Plus className="w-3 h-3" /></button>
-                           </div>
-                        </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -1434,7 +1685,22 @@ export function CartDrawer() {
                 <span className="font-mono text-2xl font-semibold text-fg">{formatKobo(cartTotal)}</span>
               </div>
               {error && <p role="alert" className="text-danger text-xs mb-3 text-center">{error}</p>}
-              {!user?.profileComplete ? (
+              {!user ? (
+                <Button
+                  size="lg"
+                  onClick={() => {
+                    if (typeof window !== 'undefined') {
+                      localStorage.setItem('mg_open_cart_after_login', 'true');
+                    }
+                    setIsDrawerOpen(false);
+                    router.push('/sign-in?from=purchase');
+                  }}
+                  disabled={planItems.length === 0}
+                  className="w-full"
+                >
+                  Sign-in to complete your purchase
+                </Button>
+              ) : !user.profileComplete ? (
                 <div className="space-y-3 rounded-2xl border border-line bg-surface-2/60 p-4">
                   <div className="space-y-1">
                     <p className="text-xs font-semibold text-fg flex items-center gap-1.5">
@@ -1490,7 +1756,7 @@ export function CartDrawer() {
                         await updateProfile({ name: trimmedN, phone: trimmedP });
                         handleProceedToCheckout();
                       } catch (e) {
-                        setInlineProfileError('Failed to save details. Please try again.');
+                        setInlineProfileError(errorMessage(e, 'Failed to save details. Please try again.'));
                       } finally {
                         setSavingInlineProfile(false);
                       }
@@ -1534,22 +1800,7 @@ export function CartDrawer() {
   };
 
   const renderContent = () => {
-    if (drawerTab === 'cart' && viewState === 'receipt' && activeReceiptPurchaseId) {
-      return (
-        <ReceiptDrawerView
-          purchaseId={activeReceiptPurchaseId}
-          onClose={closeDrawer}
-          onBack={() => {
-            if (items.length > 0) {
-              setViewState('cart');
-            } else {
-              closeDrawer();
-            }
-          }}
-          footerClassName={footer}
-        />
-      );
-    }
+
 
     const itemCount = items.reduce((s, i) => s + i.quantity, 0);
 
@@ -1587,23 +1838,8 @@ export function CartDrawer() {
                   : 'text-fg-3 hover:text-fg hover:bg-surface/50',
               )}
             >
-              {activeCue === 'verification' ? (
-                <Clock className="w-3.5 h-3.5 text-warning" />
-              ) : activeCue === 'review' ? (
-                <Star className="w-3.5 h-3.5 text-warning fill-warning" />
-              ) : (
-                <Sparkles className="w-3.5 h-3.5 text-accent-fg" />
-              )}
-              <span>
-                {activeCue === 'verification'
-                  ? 'Status'
-                  : activeCue === 'review'
-                  ? 'Review'
-                  : 'Guide'}
-              </span>
-              {activeCue && (
-                <span className="size-1.5 rounded-full bg-accent-fg" />
-              )}
+              <Sparkles className="w-3.5 h-3.5 text-accent-fg" />
+              <span>Guide</span>
             </button>
 
             <button

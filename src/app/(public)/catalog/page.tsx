@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Sparkles, SearchX } from "lucide-react";
 
@@ -31,12 +30,11 @@ export default function CatalogPage() {
 
   const { isAuthenticated } = useAuth();
   const { addItem } = useCart();
-  const router = useRouter();
 
   const loadPlans = () =>
     fetchApi<Page<ApiPlan>>("/plans")
       .then((res) => {
-        setPlans(toCatalogPlans(res.items, () => ''));
+        setPlans(toCatalogPlans(res.items, (p) => p.accessSummary ?? ''));
         setStatus('ready');
       })
       .catch((err) => {
@@ -96,7 +94,7 @@ export default function CatalogPage() {
                 expanded={expandedPlanId === plan.id}
                 onToggle={() => setExpandedPlanId(expandedPlanId === plan.id ? null : plan.id)}
                 action={
-                  isAuthenticated ? (
+                  isAuthenticated || plan.id === CUSTOM_PACKAGE_ID ? (
                     <Button
                       size="sm"
                       className="shrink-0 font-mono font-semibold"
@@ -116,9 +114,15 @@ export default function CatalogPage() {
                       asChild
                       size="sm"
                       className="shrink-0 font-mono font-semibold"
-                      onClick={(e) => e.stopPropagation()}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        addItem(cartLineFor(plan), { openDrawer: false });
+                        if (typeof window !== 'undefined') {
+                          localStorage.setItem('mg_open_cart_after_login', 'true');
+                        }
+                      }}
                     >
-                      <Link href="/sign-in">
+                      <Link href="/sign-in?from=purchase">
                         {priceText}
                       </Link>
                     </Button>
