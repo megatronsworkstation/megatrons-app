@@ -1106,7 +1106,8 @@ export function CartDrawer() {
 
       setPurchases(res.purchases || []);
       notifyOrderPlaced();
-      openCue('verification');
+      setViewState('success');
+      setDrawerTab('cart');
     } catch (err) {
       setError(errorMessage(err, 'Failed to complete order. Please try again.'));
     } finally {
@@ -1122,23 +1123,6 @@ export function CartDrawer() {
   const footer = 'p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] border-t border-line bg-surface shrink-0';
 
   const renderGuideContent = () => {
-    if (activeCue === 'verification') {
-      return (
-        <VerificationCueView
-          reference={checkoutReference || paymentInstructions?.paymentReference || purchases[0]?.paymentInstructions?.paymentReference}
-          onViewGuide={() => setActiveCue('workspace')}
-          footerClassName={footer}
-        />
-      );
-    }
-    if (activeCue === 'review') {
-      return (
-        <ReviewCueView
-          onClose={closeDrawer}
-          footerClassName={footer}
-        />
-      );
-    }
     return (
       <WorkspaceCueView
         footerClassName={footer}
@@ -1147,31 +1131,27 @@ export function CartDrawer() {
   };
 
   const renderCartTabContent = () => {
+    // 1. Success / Verification View on Cart Tab
+    if (viewState === 'success') {
+      return (
+        <VerificationCueView
+          reference={checkoutReference || paymentInstructions?.paymentReference || purchases[0]?.paymentInstructions?.paymentReference}
+          onViewGuide={() => setDrawerTab('guide')}
+          footerClassName={footer}
+        />
+      );
+    }
+
+    // 2. Checkout Payment View on Cart Tab
     if (viewState === 'checkout') {
       const pi = paymentInstructions;
 
       return (
         <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
-          <div className="px-6 pb-4 flex items-center gap-3 border-b border-line shrink-0">
-            <button
-              onClick={() => {
-                setViewState('cart');
-                setSelectedFile(null);
-                setError(null);
-              }}
-              disabled={isSubmitting}
-              aria-label="Back to cart"
-              className={cn(iconButton, '-ml-1 disabled:opacity-45')}
-            >
-              <ArrowLeft className="w-4 h-4" />
-            </button>
-            <h2 className="font-display text-xl font-semibold text-fg">Payment</h2>
-          </div>
-
-          <div className="overflow-y-auto overscroll-contain flex-1 px-6 py-4 space-y-6">
+          <div className="overflow-y-auto overscroll-contain flex-1 px-6 py-4 space-y-5">
             {/* Order Summary */}
             <section>
-              <h3 className="font-display text-sm font-semibold text-fg mb-3">Order Summary</h3>
+              <h3 className="font-display text-sm font-semibold text-fg mb-2.5">Order Summary</h3>
               <Card className="rounded-xl">
                 <CardContent className="p-3 space-y-2">
                   {items.map((item) => (
@@ -1192,74 +1172,109 @@ export function CartDrawer() {
               </Card>
             </section>
 
-            {/* Bank Details */}
+            {/* Bank Details (Single-line items) */}
             {pi && (
-              <section>
-                <h3 className="font-display text-sm font-semibold text-fg mb-3">Bank Transfer Details</h3>
-                <Card className="rounded-xl bg-accent-soft border-transparent">
-                  <CardHeader className="pb-3 px-4 pt-4">
-                    <CardTitle className="text-sm text-fg">
-                      Transfer exactly <span className="font-mono text-accent-fg">{formatKobo(pi.amountKobo)}</span>
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent className="space-y-3 px-4 pb-4">
-                    <div className="bg-surface p-3 rounded-lg border border-line space-y-3">
-                      <div>
-                        <div className="text-[11px] text-fg-3 uppercase tracking-[0.06em] mb-0.5">Bank Name</div>
-                        <div className="text-sm font-medium text-fg">{pi.bankName}</div>
-                      </div>
-                      <div>
-                        <div className="text-[11px] text-fg-3 uppercase tracking-[0.06em] mb-0.5">Account Number</div>
-                        <div className="flex items-center justify-between">
-                          <div className="font-mono text-lg font-semibold text-fg">{pi.accountNumber}</div>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            aria-label={copiedField === 'account' ? 'Account number copied' : 'Copy account number'}
-                            className="h-8 w-8 px-0 touch:h-11 touch:w-11"
-                            onClick={() => handleCopy('account', pi.accountNumber)}
-                          >
-                            {copiedField === 'account' ? <Check className="!size-3.5 text-success" /> : <Copy className="!size-3.5" />}
-                          </Button>
-                        </div>
-                      </div>
-                      <div>
-                        <div className="text-[11px] text-fg-3 uppercase tracking-[0.06em] mb-0.5">Account Name</div>
-                        <div className="text-sm font-medium text-fg">{pi.accountName}</div>
-                      </div>
-                      <div>
-                        <div className="text-[11px] text-fg-3 uppercase tracking-[0.06em] mb-0.5">Payment Reference</div>
-                        <div className="flex items-center justify-between">
-                          <div className="font-mono text-sm font-semibold text-fg">{pi.paymentReference}</div>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            aria-label={copiedField === 'reference' ? 'Payment reference copied' : 'Copy payment reference'}
-                            className="h-8 w-8 px-0 touch:h-11 touch:w-11"
-                            onClick={() => handleCopy('reference', pi.paymentReference)}
-                          >
-                            {copiedField === 'reference' ? <Check className="!size-3.5 text-success" /> : <Copy className="!size-3.5" />}
-                          </Button>
-                        </div>
-                      </div>
+              <section className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-display text-sm font-semibold text-fg">Bank Transfer Details</h3>
+                  <span className="text-xs text-fg-2">
+                    Pay exactly <strong className="font-mono font-bold text-accent-fg">{formatKobo(pi.amountKobo)}</strong>
+                  </span>
+                </div>
+                <div className="rounded-xl border border-line bg-surface p-3.5 space-y-2.5 text-xs">
+                  {/* Bank Name */}
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-[11px] font-semibold text-fg-3 uppercase tracking-wider shrink-0">
+                      Bank Name
+                    </span>
+                    <span className="font-medium text-fg text-right truncate">
+                      {pi.bankName}
+                    </span>
+                  </div>
+
+                  <div className="border-t border-line/60" />
+
+                  {/* Account Number */}
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-[11px] font-semibold text-fg-3 uppercase tracking-wider shrink-0">
+                      Account Number
+                    </span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="font-mono text-sm font-bold text-fg">
+                        {pi.accountNumber}
+                      </span>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        aria-label={copiedField === 'account' ? 'Account number copied' : 'Copy account number'}
+                        className="h-7 w-7 p-0 touch:h-9 touch:w-9"
+                        onClick={() => handleCopy('account', pi.accountNumber)}
+                      >
+                        {copiedField === 'account' ? (
+                          <Check className="!size-3 text-success" />
+                        ) : (
+                          <Copy className="!size-3" />
+                        )}
+                      </Button>
                     </div>
-                    <p className="text-xs text-fg-2">Use the payment reference above as your transfer narration so we can identify your payment.</p>
-                  </CardContent>
-                </Card>
+                  </div>
+
+                  <div className="border-t border-line/60" />
+
+                  {/* Account Name */}
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-[11px] font-semibold text-fg-3 uppercase tracking-wider shrink-0">
+                      Account Name
+                    </span>
+                    <span className="font-medium text-fg text-right truncate">
+                      {pi.accountName}
+                    </span>
+                  </div>
+
+                  <div className="border-t border-line/60" />
+
+                  {/* Payment Reference */}
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-[11px] font-semibold text-fg-3 uppercase tracking-wider shrink-0">
+                      Payment Reference
+                    </span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="font-mono text-xs font-bold text-accent-fg">
+                        {pi.paymentReference}
+                      </span>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        aria-label={copiedField === 'reference' ? 'Payment reference copied' : 'Copy payment reference'}
+                        className="h-7 w-7 p-0 touch:h-9 touch:w-9"
+                        onClick={() => handleCopy('reference', pi.paymentReference)}
+                      >
+                        {copiedField === 'reference' ? (
+                          <Check className="!size-3 text-success" />
+                        ) : (
+                          <Copy className="!size-3" />
+                        )}
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+                <p className="text-[11px] text-fg-3 leading-snug px-0.5">
+                  Use the payment reference above as your transfer narration so your payment can be verified automatically.
+                </p>
               </section>
             )}
 
             {/* Automated Verification Notice */}
             <section>
-              <div className="bg-surface border border-line rounded-xl p-4 space-y-2">
+              <div className="bg-surface border border-line rounded-xl p-3.5 space-y-2">
                 <div className="flex items-start gap-3">
-                  <div className="w-8 h-8 rounded-full bg-accent-soft flex items-center justify-center text-accent-fg shrink-0 mt-0.5">
+                  <div className="w-7 h-7 rounded-full bg-accent-soft flex items-center justify-center text-accent-fg shrink-0 mt-0.5">
                     <CheckCircle className="w-4 h-4" />
                   </div>
                   <div>
-                    <h4 className="font-display text-sm font-semibold text-fg">Automated Payment Verification</h4>
-                    <p className="text-xs text-fg-2 mt-1">
-                      No receipt upload needed! After making your transfer with the reference above as the description, click below. Nomba will automatically verify your payment.
+                    <h4 className="font-display text-xs font-semibold text-fg">Automated Payment Verification</h4>
+                    <p className="text-[11px] text-fg-2 mt-0.5 leading-snug">
+                      No receipt upload needed! After making your transfer with the reference above as the description, click below to confirm.
                     </p>
                   </div>
                 </div>
@@ -1274,26 +1289,41 @@ export function CartDrawer() {
             {!online && (
               <p className="text-xs text-danger text-center mb-3">You&apos;re offline. Reconnect to finish your order.</p>
             )}
-            <Button
-              size="lg"
-              onClick={handleFinishOrder}
-              disabled={isSubmitting || !online}
-              className="w-full"
-            >
-              {isSubmitting ? (
-                <><Loader2 className="animate-spin" /> Submitting Order...</>
-              ) : error ? (
-                'Try Again'
-              ) : (
-                "I've Made the Transfer"
-              )}
-            </Button>
+            <div className="flex gap-2.5">
+              <Button
+                variant="secondary"
+                size="lg"
+                onClick={() => {
+                  setViewState('cart');
+                  setSelectedFile(null);
+                  setError(null);
+                }}
+                disabled={isSubmitting}
+                className="shrink-0"
+              >
+                Back
+              </Button>
+              <Button
+                size="lg"
+                onClick={handleFinishOrder}
+                disabled={isSubmitting || !online}
+                className="flex-1"
+              >
+                {isSubmitting ? (
+                  <><Loader2 className="animate-spin" /> Submitting Order...</>
+                ) : error ? (
+                  'Try Again'
+                ) : (
+                  "I've Made the Transfer"
+                )}
+              </Button>
+            </div>
           </div>
         </div>
       );
     }
 
-    // Default 'cart' view
+    // 3. Default 'cart' View
     const planItems = items.filter(i => i.type === 'plan');
     const miscItems = items.filter(i => i.type === 'misc');
     return (
@@ -1322,35 +1352,37 @@ export function CartDrawer() {
               {planItems.length > 0 && (
                 <div className="space-y-3">
                   <h3 className="text-[11px] font-semibold text-fg-3 uppercase tracking-[0.06em]">Passes &amp; Plans</h3>
-                  {planItems.map(item => (
-                    <div
-                      key={item.id}
-                      className={cn(
-                        'flex items-center justify-between gap-3 bg-surface p-3 rounded-xl border border-line',
-                        item.premium && 'vip-surface',
-                      )}
-                    >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <PlanIcon plan={{ icon: item.icon, title: item.name }} />
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                            <span className="font-semibold text-fg">{item.name}</span>
-                            {item.premium && <VipBadge />}
+                  <div className="space-y-2.5">
+                    {planItems.map(item => (
+                      <div
+                        key={item.id}
+                        className={cn(
+                          'flex items-center justify-between gap-3 bg-surface p-3 rounded-xl border border-line',
+                          item.premium && 'vip-surface',
+                        )}
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <PlanIcon plan={{ icon: item.icon, title: item.name }} />
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                              <span className="font-semibold text-fg">{item.name}</span>
+                              {item.premium && <VipBadge />}
+                            </div>
+                            <div className="font-mono text-sm font-semibold text-fg-2">{item.priceKobo === 0 ? 'Custom' : formatKobo(item.priceKobo)}</div>
                           </div>
-                          <div className="font-mono text-sm font-semibold text-fg-2">{item.priceKobo === 0 ? 'Custom' : formatKobo(item.priceKobo)}</div>
+                        </div>
+                        <div className="flex items-center gap-1 bg-surface-2 rounded-lg border border-line p-0.5 shrink-0">
+                          <button onClick={() => updateQuantity(item.id, -1)} aria-label="Remove one" className={stepperButton}><Minus className="w-4 h-4" /></button>
+                          <span className="w-5 text-center font-mono text-sm font-semibold" aria-live="polite">{item.quantity}</span>
+                          <button onClick={() => updateQuantity(item.id, 1)} aria-label="Add one" className={stepperButton}><Plus className="w-4 h-4" /></button>
                         </div>
                       </div>
-                      <div className="flex items-center gap-1 bg-surface-2 rounded-lg border border-line p-0.5">
-                        <button onClick={() => updateQuantity(item.id, -1)} aria-label={`Remove one ${item.name}`} className={stepperButton}><Minus className="w-4 h-4" /></button>
-                        <span className="w-5 text-center font-mono text-sm font-semibold" aria-live="polite">{item.quantity}</span>
-                        <button onClick={() => updateQuantity(item.id, 1)} aria-label={`Add one ${item.name}`} className={stepperButton}><Plus className="w-4 h-4" /></button>
-                      </div>
-                    </div>
-                  ))}
+                    ))}
+                  </div>
                 </div>
               )}
 
-              {/* Extras/Misc */}
+              {/* Extras/Misc as Line Cards */}
               <div className="space-y-3">
                 <h3 className="text-[11px] font-semibold text-fg-3 uppercase tracking-[0.06em]">Add-Ons &amp; Equipment</h3>
                 {addOnsFailed ? (
@@ -1362,66 +1394,90 @@ export function CartDrawer() {
                     }}
                   />
                 ) : addOns === null ? (
-                  <div className="grid grid-cols-2 gap-3" aria-busy="true">
+                  <div className="space-y-2.5" aria-busy="true">
                     <span className="sr-only">Loading add-ons...</span>
                     {[0, 1].map((i) => (
-                      <div key={i} className="bg-surface p-3 rounded-xl border border-line space-y-3">
-                        <div className="flex items-start gap-2">
+                      <div key={i} className="bg-surface p-3 rounded-xl border border-line flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-3 flex-1">
                           <Skeleton className="size-9 rounded-lg" />
-                          <div className="space-y-2 flex-1">
-                            <Skeleton className="h-3.5 w-full" />
-                            <Skeleton className="h-3 w-12 bg-surface-2" />
+                          <div className="space-y-1.5 flex-1">
+                            <Skeleton className="h-3.5 w-32" />
+                            <Skeleton className="h-3 w-16 bg-surface-2" />
                           </div>
                         </div>
-                        <Skeleton className="h-9 w-full rounded-[10px] bg-surface-2" />
+                        <Skeleton className="h-8 w-16 rounded-lg bg-surface-2" />
                       </div>
                     ))}
                   </div>
                 ) : addOns.length === 0 ? (
                   <p className="text-xs text-fg-3">No add-ons are available right now.</p>
                 ) : (
-                  <div className="grid grid-cols-2 gap-3">
-                    {addOns.map(addOn => (
-                      <div key={addOn.id} className="bg-surface p-3 rounded-xl border border-line flex flex-col justify-between gap-3">
-                        <div className="flex items-start gap-2">
-                          <PlanIcon plan={{ icon: addOn.icon, type: 'ADDON' }} size="sm" />
-                          <div>
-                            <div className="text-sm font-semibold text-fg leading-tight">{addOn.name}</div>
-                            <div className="font-mono text-xs text-fg-2 font-semibold mt-1">{formatKobo(addOn.priceKobo)}</div>
-                          </div>
-                        </div>
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          className="w-full text-xs"
-                          onClick={() => addItem({ id: addOn.id, name: addOn.name, priceKobo: addOn.priceKobo, type: 'misc', icon: addOn.icon })}
-                        >
-                          Add to Cart
-                        </Button>
-                      </div>
-                    ))}
-                  </div>
-                )}
+                  <div className="space-y-2.5">
+                    {addOns.map((addOn) => {
+                      const cartMiscItem = miscItems.find((i) => i.id === addOn.id);
+                      const quantity = cartMiscItem ? cartMiscItem.quantity : 0;
 
-                {/* Show added misc items */}
-                {miscItems.length > 0 && (
-                  <div className="mt-4 space-y-2">
-                    {miscItems.map(item => (
-                      <div key={item.id} className="flex items-center justify-between gap-3 bg-surface p-2.5 rounded-lg border border-line">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <PlanIcon plan={{ icon: item.icon, title: item.name, type: 'ADDON' }} size="xs" />
-                          <span className="text-sm text-fg-2 truncate">{item.name}</span>
+                      return (
+                        <div
+                          key={addOn.id}
+                          className="flex items-center justify-between gap-3 bg-surface p-3 rounded-xl border border-line"
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <PlanIcon plan={{ icon: addOn.icon, type: 'ADDON' }} />
+                            <div className="min-w-0">
+                              <div className="font-semibold text-fg text-sm truncate">{addOn.name}</div>
+                              <div className="font-mono text-xs font-semibold text-fg-2 mt-0.5">
+                                {formatKobo(addOn.priceKobo)}
+                              </div>
+                            </div>
+                          </div>
+
+                          {quantity === 0 ? (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              className="h-8 px-3 text-xs font-semibold rounded-lg shrink-0 cursor-pointer"
+                              onClick={() =>
+                                addItem({
+                                  id: addOn.id,
+                                  name: addOn.name,
+                                  priceKobo: addOn.priceKobo,
+                                  type: 'misc',
+                                  icon: addOn.icon,
+                                })
+                              }
+                            >
+                              Add
+                            </Button>
+                          ) : (
+                            <div className="flex items-center gap-1 bg-surface-2 rounded-lg border border-line p-0.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => updateQuantity(addOn.id, -1)}
+                                aria-label="Remove one"
+                                className={stepperButton}
+                              >
+                                <Minus className="w-4 h-4" />
+                              </button>
+                              <span
+                                className="w-5 text-center font-mono text-sm font-semibold"
+                                aria-live="polite"
+                              >
+                                {quantity}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => updateQuantity(addOn.id, 1)}
+                                aria-label="Add one"
+                                className={stepperButton}
+                              >
+                                <Plus className="w-4 h-4" />
+                              </button>
+                            </div>
+                          )}
                         </div>
-                        <div className="flex items-center gap-2">
-                           <div className="font-mono text-fg text-sm font-semibold">{formatKobo(item.priceKobo * item.quantity)}</div>
-                           <div className="flex items-center gap-0.5 bg-surface-2 rounded-md border border-line p-0.5">
-                             <button onClick={() => updateQuantity(item.id, -1)} aria-label={`Remove one ${item.name}`} className={stepperButton}><Minus className="w-3 h-3" /></button>
-                             <span className="w-4 text-center font-mono text-xs font-semibold" aria-live="polite">{item.quantity}</span>
-                             <button onClick={() => updateQuantity(item.id, 1)} aria-label={`Add one ${item.name}`} className={stepperButton}><Plus className="w-3 h-3" /></button>
-                           </div>
-                        </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -1602,23 +1658,8 @@ export function CartDrawer() {
                   : 'text-fg-3 hover:text-fg hover:bg-surface/50',
               )}
             >
-              {activeCue === 'verification' ? (
-                <Clock className="w-3.5 h-3.5 text-warning" />
-              ) : activeCue === 'review' ? (
-                <Star className="w-3.5 h-3.5 text-warning fill-warning" />
-              ) : (
-                <Sparkles className="w-3.5 h-3.5 text-accent-fg" />
-              )}
-              <span>
-                {activeCue === 'verification'
-                  ? 'Status'
-                  : activeCue === 'review'
-                  ? 'Review'
-                  : 'Guide'}
-              </span>
-              {activeCue && (
-                <span className="size-1.5 rounded-full bg-accent-fg" />
-              )}
+              <Sparkles className="w-3.5 h-3.5 text-accent-fg" />
+              <span>Guide</span>
             </button>
 
             <button
