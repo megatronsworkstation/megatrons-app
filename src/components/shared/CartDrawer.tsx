@@ -234,158 +234,7 @@ function ReceiptDrawerView({
 }
 
 
-function VerificationCueView({
-  reference,
-  onViewGuide,
-  footerClassName,
-}: {
-  reference?: string;
-  onViewGuide: () => void;
-  footerClassName: string;
-}) {
-  const [copied, setCopied] = useState(false);
 
-  const copyRef = () => {
-    if (!reference) return;
-    navigator.clipboard?.writeText(reference);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
-  };
-
-  const steps = [
-    {
-      title: 'Transfer Sent',
-      desc: 'Narration reference generated and logged.',
-      status: 'complete' as const,
-    },
-    {
-      title: 'Automated Bank Verification',
-      desc: 'Listening for Nomba transfer credit webhook.',
-      status: 'active' as const,
-    },
-    {
-      title: 'Pass Activated',
-      desc: 'Pass activated & added to the check-in queue.',
-      status: 'pending' as const,
-    },
-    {
-      title: 'Front Desk Check-in',
-      desc: 'Show your screen or receipt upon arrival.',
-      status: 'pending' as const,
-    },
-  ];
-
-  return (
-    <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
-      <div className="overflow-y-auto overscroll-contain flex-1 px-6 py-5 space-y-6">
-        <div className="text-center space-y-2">
-          <div className="mx-auto flex size-14 items-center justify-center rounded-2xl bg-warning/15 text-warning border border-warning/25 shadow-xs">
-            <Clock className="size-7 animate-pulse" />
-          </div>
-          <h3 className="font-display text-lg font-bold text-fg">Payment Verification</h3>
-          <p className="text-xs text-fg-2 max-w-xs mx-auto leading-relaxed">
-            We&apos;re verifying your bank transfer. Transfers are automatically confirmed via Nomba within 1–2 minutes.
-          </p>
-        </div>
-
-        {reference && (
-          <div className="rounded-xl border border-line bg-surface-2 p-3 flex items-center justify-between gap-3">
-            <div>
-              <div className="text-[11px] text-fg-3 uppercase tracking-wider font-semibold">Payment Reference</div>
-              <div className="font-mono text-sm font-bold text-fg mt-0.5">{reference}</div>
-            </div>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={copyRef}
-              className="gap-1.5 text-xs h-8"
-            >
-              {copied ? (
-                <>
-                  <Check className="size-3.5 text-success" />
-                  <span className="text-success font-medium">Copied</span>
-                </>
-              ) : (
-                <>
-                  <Copy className="size-3.5" />
-                  <span>Copy</span>
-                </>
-              )}
-            </Button>
-          </div>
-        )}
-
-        <div className="space-y-4">
-          <h4 className="text-xs font-semibold text-fg-3 uppercase tracking-wider">Verification Stepper</h4>
-          <div className="space-y-4 relative pl-3 before:absolute before:left-[17px] before:top-2 before:bottom-2 before:w-0.5 before:bg-line">
-            {steps.map((step, idx) => (
-              <div key={idx} className="relative flex items-start gap-3">
-                <div
-                  className={cn(
-                    'flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-bold transition-all relative z-10',
-                    step.status === 'complete' && 'bg-success text-on-accent ring-4 ring-surface',
-                    step.status === 'active' && 'bg-warning text-on-accent animate-pulse ring-4 ring-surface shadow-xs',
-                    step.status === 'pending' && 'bg-surface-3 text-fg-3 ring-4 ring-surface border border-line',
-                  )}
-                >
-                  {step.status === 'complete' ? (
-                    <Check className="size-3.5" />
-                  ) : step.status === 'active' ? (
-                    <Loader2 className="size-3.5 animate-spin" />
-                  ) : (
-                    <span>{idx + 1}</span>
-                  )}
-                </div>
-                <div className="pt-0.5 min-w-0">
-                  <p
-                    className={cn(
-                      'text-xs font-semibold leading-tight',
-                      step.status === 'complete' && 'text-success',
-                      step.status === 'active' && 'text-warning font-bold',
-                      step.status === 'pending' && 'text-fg-3',
-                    )}
-                  >
-                    {step.title}
-                  </p>
-                  <p className="text-[11px] text-fg-2 mt-0.5 leading-snug">{step.desc}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="rounded-xl border border-line bg-surface p-3 text-xs text-fg-2 leading-relaxed space-y-1">
-          <p className="font-semibold text-fg">Already at the workstation?</p>
-          <p className="text-fg-3">
-            Front desk staff can also look up your payment reference manually on their console to check you in instantly.
-          </p>
-        </div>
-      </div>
-
-      <div className={footerClassName}>
-        <div className="grid grid-cols-2 gap-3">
-          <a
-            href={whatsappLink(`Hi Megatron's team, I just made a transfer with reference ${reference || ''}`)}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex items-center justify-center gap-2 rounded-xl border border-line bg-surface-2 hover:bg-surface-3 active:bg-surface-3 py-2.5 px-3 text-xs font-semibold text-fg transition-colors touch:min-h-11"
-          >
-            <MessageCircle className="w-4 h-4 text-success" />
-            <span>WhatsApp Desk</span>
-          </a>
-          <Button
-            variant="default"
-            onClick={onViewGuide}
-            className="gap-1.5 text-xs font-semibold touch:min-h-11"
-          >
-            <span>Workspace Guide</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </Button>
-        </div>
-      </div>
-    </div>
-  );
-}
 
 function WorkspaceCueView({
   footerClassName,
@@ -1018,6 +867,64 @@ export function CartDrawer() {
   const [purchases, setPurchases] = useState<PurchaseResult[]>([]);
   const [paymentInstructions, setPaymentInstructions] = useState<PaymentInstructions | null>(null);
 
+  // Status view receipt state
+  const [receiptFile, setReceiptFile] = useState<File | null>(null);
+  const [receiptPreview, setReceiptPreview] = useState<string | null>(null);
+  const [receiptNo, setReceiptNo] = useState<number | null>(null);
+  const [receiptLoading, setReceiptLoading] = useState(false);
+  const [receiptLoadError, setReceiptLoadError] = useState(false);
+  const [receiptCopied, setReceiptCopied] = useState(false);
+
+  const latestPurchaseId = purchases[0]?.id;
+
+  useEffect(() => {
+    if (viewState !== 'success' || !latestPurchaseId) return;
+    let live = true;
+    let url: string | null = null;
+    setReceiptLoading(true);
+    setReceiptLoadError(false);
+
+    fetch(`/api/receipts/${encodeURIComponent(latestPurchaseId)}`)
+      .then(async (res) => {
+        if (!res.ok) throw new Error(String(res.status));
+        const noHeader = res.headers.get('X-Receipt-No');
+        const no = noHeader ? Number(noHeader) : null;
+        const blob = await res.blob();
+        if (!live) return;
+        const f = new File([blob], `${receiptNumber(no || 1)}.png`, { type: 'image/png' });
+        url = URL.createObjectURL(blob);
+        setReceiptNo(no);
+        setReceiptFile(f);
+        setReceiptPreview(url);
+      })
+      .catch(() => live && setReceiptLoadError(true))
+      .finally(() => live && setReceiptLoading(false));
+
+    return () => {
+      live = false;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [viewState, latestPurchaseId]);
+
+  const copyReceiptImage = async () => {
+    if (!receiptFile) return;
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': receiptFile })]);
+      setReceiptCopied(true);
+      setTimeout(() => setReceiptCopied(false), 3000);
+    } catch {
+      // Fallback
+    }
+  };
+
+  const downloadReceipt = () => {
+    if (!receiptPreview || !receiptFile) return;
+    const a = document.createElement('a');
+    a.href = receiptPreview;
+    a.download = receiptFile.name;
+    a.click();
+  };
+
   // Add-ons are plans in the catalog, so they carry real ids and prices and are paid for in the same order.
   const loadAddOns = () =>
     fetchApi<Page<ApiPlan>>('/plans')
@@ -1131,193 +1038,371 @@ export function CartDrawer() {
   };
 
   const renderCartTabContent = () => {
-    // 1. Success / Verification View on Cart Tab
-    if (viewState === 'success') {
-      return (
-        <VerificationCueView
-          reference={checkoutReference || paymentInstructions?.paymentReference || purchases[0]?.paymentInstructions?.paymentReference}
-          onViewGuide={() => setDrawerTab('guide')}
-          footerClassName={footer}
-        />
-      );
-    }
-
-    // 2. Checkout Payment View on Cart Tab
-    if (viewState === 'checkout') {
+    // 1. Checkout OR Status View on Cart Tab
+    if (viewState === 'checkout' || viewState === 'success') {
+      const isStatusView = viewState === 'success';
       const pi = paymentInstructions;
+      const ref = checkoutReference || pi?.paymentReference || purchases[0]?.paymentInstructions?.paymentReference;
+
+      const verificationSteps = [
+        {
+          title: 'Transfer Sent',
+          desc: 'Narration reference generated and logged.',
+          status: 'complete' as const,
+        },
+        {
+          title: 'Automated Bank Verification',
+          desc: 'Listening for Nomba transfer credit webhook.',
+          status: 'active' as const,
+        },
+        {
+          title: 'Pass Activated',
+          desc: 'Pass activated & added to the check-in queue.',
+          status: 'pending' as const,
+        },
+        {
+          title: 'Front Desk Check-in',
+          desc: 'Show your screen or receipt upon arrival.',
+          status: 'pending' as const,
+        },
+      ];
 
       return (
         <div className="flex flex-col flex-1 min-h-0 overflow-hidden">
           <div className="overflow-y-auto overscroll-contain flex-1 px-6 py-4 space-y-5">
-            {/* Order Summary */}
-            <section>
-              <h3 className="font-display text-sm font-semibold text-fg mb-2.5">Order Summary</h3>
-              <Card className="rounded-xl">
-                <CardContent className="p-3 space-y-2">
-                  {items.map((item) => (
-                    <div key={item.id} className="flex justify-between items-center gap-3 text-sm">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <PlanIcon plan={{ icon: item.icon, title: item.name, type: item.type === 'misc' ? 'ADDON' : undefined }} size="xs" />
-                        <span className="text-fg-2 truncate">{item.name}</span>
-                        <span className="text-xs text-fg-2 bg-surface-3 px-1.5 py-0.5 rounded-md">x{item.quantity}</span>
+            {/* Top Section: Order Summary (checkout) OR Generated Receipt (status) */}
+            {!isStatusView ? (
+              <section>
+                <h3 className="font-display text-sm font-semibold text-fg mb-2.5">Order Summary</h3>
+                <Card className="rounded-xl">
+                  <CardContent className="p-3 space-y-2">
+                    {items.map((item) => (
+                      <div key={item.id} className="flex justify-between items-center gap-3 text-sm">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <PlanIcon plan={{ icon: item.icon, title: item.name, type: item.type === 'misc' ? 'ADDON' : undefined }} size="xs" />
+                          <span className="text-fg-2 truncate">{item.name}</span>
+                          <span className="text-xs text-fg-2 bg-surface-3 px-1.5 py-0.5 rounded-md">x{item.quantity}</span>
+                        </div>
+                        <span className="font-mono text-fg font-medium">{formatKobo(item.priceKobo * item.quantity)}</span>
                       </div>
-                      <span className="font-mono text-fg font-medium">{formatKobo(item.priceKobo * item.quantity)}</span>
+                    ))}
+                    <div className="pt-2 border-t border-line flex justify-between items-center">
+                      <span className="text-fg-2 font-medium text-xs">Total Amount</span>
+                      <span className="font-mono text-lg font-semibold text-fg">{formatKobo(cartTotal)}</span>
                     </div>
-                  ))}
-                  <div className="pt-2 border-t border-line flex justify-between items-center">
-                    <span className="text-fg-2 font-medium text-xs">Total Amount</span>
-                    <span className="font-mono text-lg font-semibold text-fg">{formatKobo(cartTotal)}</span>
-                  </div>
-                </CardContent>
-              </Card>
-            </section>
-
-            {/* Bank Details (Single-line items) */}
-            {pi && (
-              <section className="space-y-2">
+                  </CardContent>
+                </Card>
+              </section>
+            ) : (
+              <section className="space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <h3 className="font-display text-sm font-semibold text-fg">Bank Transfer Details</h3>
-                  <span className="text-xs text-fg-2">
-                    Pay exactly <strong className="font-mono font-bold text-accent-fg">{formatKobo(pi.amountKobo)}</strong>
-                  </span>
+                  <h3 className="font-display text-sm font-semibold text-fg">Generated Receipt</h3>
+                  {receiptNo && (
+                    <span className="font-mono text-xs font-semibold text-fg-2">
+                      {receiptNumber(receiptNo)}
+                    </span>
+                  )}
                 </div>
-                <div className="rounded-xl border border-line bg-surface p-3.5 space-y-2.5 text-xs">
-                  {/* Bank Name */}
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="text-[11px] font-semibold text-fg-3 uppercase tracking-wider shrink-0">
-                      Bank Name
-                    </span>
-                    <span className="font-medium text-fg text-right truncate">
-                      {pi.bankName}
-                    </span>
-                  </div>
 
-                  <div className="border-t border-line/60" />
-
-                  {/* Account Number */}
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="text-[11px] font-semibold text-fg-3 uppercase tracking-wider shrink-0">
-                      Account Number
-                    </span>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <span className="font-mono text-sm font-bold text-fg">
-                        {pi.accountNumber}
-                      </span>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        aria-label={copiedField === 'account' ? 'Account number copied' : 'Copy account number'}
-                        className="h-7 w-7 p-0 touch:h-9 touch:w-9"
-                        onClick={() => handleCopy('account', pi.accountNumber)}
-                      >
-                        {copiedField === 'account' ? (
-                          <Check className="!size-3 text-success" />
-                        ) : (
-                          <Copy className="!size-3" />
-                        )}
-                      </Button>
+                <div className="rounded-xl border border-line bg-surface-2 p-2 shadow-xs">
+                  {receiptPreview ? (
+                    <div className="space-y-2">
+                      <div className="flex justify-center overflow-hidden rounded-lg bg-surface">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={receiptPreview}
+                          alt={receiptNo ? `Receipt ${receiptNumber(receiptNo)}` : 'Generated Receipt'}
+                          className="h-auto w-full max-w-sm rounded-lg shadow-sm"
+                        />
+                      </div>
+                      <div className="flex items-center gap-2 pt-0.5">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="flex-1 h-8 text-xs gap-1.5"
+                          onClick={copyReceiptImage}
+                          disabled={!receiptFile}
+                        >
+                          {receiptCopied ? (
+                            <>
+                              <Check className="size-3.5 text-success" />
+                              <span className="text-success font-medium">Copied</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="size-3.5" />
+                              <span>Copy Image</span>
+                            </>
+                          )}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="flex-1 h-8 text-xs gap-1.5"
+                          onClick={downloadReceipt}
+                          disabled={!receiptFile}
+                        >
+                          <Download className="size-3.5" />
+                          <span>Download</span>
+                        </Button>
+                      </div>
                     </div>
-                  </div>
-
-                  <div className="border-t border-line/60" />
-
-                  {/* Account Name */}
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="text-[11px] font-semibold text-fg-3 uppercase tracking-wider shrink-0">
-                      Account Name
-                    </span>
-                    <span className="font-medium text-fg text-right truncate">
-                      {pi.accountName}
-                    </span>
-                  </div>
-
-                  <div className="border-t border-line/60" />
-
-                  {/* Payment Reference */}
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="text-[11px] font-semibold text-fg-3 uppercase tracking-wider shrink-0">
-                      Payment Reference
-                    </span>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <span className="font-mono text-xs font-bold text-accent-fg">
-                        {pi.paymentReference}
-                      </span>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        aria-label={copiedField === 'reference' ? 'Payment reference copied' : 'Copy payment reference'}
-                        className="h-7 w-7 p-0 touch:h-9 touch:w-9"
-                        onClick={() => handleCopy('reference', pi.paymentReference)}
-                      >
-                        {copiedField === 'reference' ? (
-                          <Check className="!size-3 text-success" />
-                        ) : (
-                          <Copy className="!size-3" />
-                        )}
-                      </Button>
+                  ) : receiptLoading ? (
+                    <div className="flex flex-col items-center justify-center py-12 gap-2 text-fg-3">
+                      <Loader2 className="size-5 animate-spin text-accent-fg" />
+                      <p className="text-xs">Generating official receipt…</p>
                     </div>
-                  </div>
+                  ) : (
+                    <div className="py-6 text-center text-xs text-fg-3">
+                      {receiptLoadError ? (
+                        <p className="text-danger">Receipt generation will update shortly.</p>
+                      ) : (
+                        <p>Payment Reference: <span className="font-mono font-semibold text-fg">{ref}</span></p>
+                      )}
+                    </div>
+                  )}
                 </div>
-                <p className="text-[11px] text-fg-3 leading-snug px-0.5">
-                  Use the payment reference above as your transfer narration so your payment can be verified automatically.
-                </p>
               </section>
             )}
 
-            {/* Automated Verification Notice */}
-            <section>
-              <div className="bg-surface border border-line rounded-xl p-3.5 space-y-2">
-                <div className="flex items-start gap-3">
-                  <div className="w-7 h-7 rounded-full bg-accent-soft flex items-center justify-center text-accent-fg shrink-0 mt-0.5">
-                    <CheckCircle className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <h4 className="font-display text-xs font-semibold text-fg">Automated Payment Verification</h4>
-                    <p className="text-[11px] text-fg-2 mt-0.5 leading-snug">
-                      No receipt upload needed! After making your transfer with the reference above as the description, click below to confirm.
+            {/* Bottom Section: Bank Transfer Details (checkout) OR Verification Process (status) */}
+            {!isStatusView ? (
+              <>
+                {pi && (
+                  <section className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <h3 className="font-display text-sm font-semibold text-fg">Bank Transfer Details</h3>
+                      <span className="text-xs text-fg-2">
+                        Pay exactly <strong className="font-mono font-bold text-accent-fg">{formatKobo(pi.amountKobo)}</strong>
+                      </span>
+                    </div>
+                    <div className="rounded-xl border border-line bg-surface p-3.5 space-y-2.5 text-xs">
+                      {/* Bank Name */}
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="text-[11px] font-semibold text-fg-3 uppercase tracking-wider shrink-0">
+                          Bank Name
+                        </span>
+                        <span className="font-medium text-fg text-right truncate">
+                          {pi.bankName}
+                        </span>
+                      </div>
+
+                      <div className="border-t border-line/60" />
+
+                      {/* Account Number */}
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="text-[11px] font-semibold text-fg-3 uppercase tracking-wider shrink-0">
+                          Account Number
+                        </span>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className="font-mono text-sm font-bold text-fg">
+                            {pi.accountNumber}
+                          </span>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            aria-label={copiedField === 'account' ? 'Account number copied' : 'Copy account number'}
+                            className="h-7 w-7 p-0 touch:h-9 touch:w-9"
+                            onClick={() => handleCopy('account', pi.accountNumber)}
+                          >
+                            {copiedField === 'account' ? (
+                              <Check className="!size-3 text-success" />
+                            ) : (
+                              <Copy className="!size-3" />
+                            )}
+                          </Button>
+                        </div>
+                      </div>
+
+                      <div className="border-t border-line/60" />
+
+                      {/* Account Name */}
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="text-[11px] font-semibold text-fg-3 uppercase tracking-wider shrink-0">
+                          Account Name
+                        </span>
+                        <span className="font-medium text-fg text-right truncate">
+                          {pi.accountName}
+                        </span>
+                      </div>
+
+                      <div className="border-t border-line/60" />
+
+                      {/* Payment Reference */}
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="text-[11px] font-semibold text-fg-3 uppercase tracking-wider shrink-0">
+                          Payment Reference
+                        </span>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className="font-mono text-xs font-bold text-accent-fg">
+                            {pi.paymentReference}
+                          </span>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            aria-label={copiedField === 'reference' ? 'Payment reference copied' : 'Copy payment reference'}
+                            className="h-7 w-7 p-0 touch:h-9 touch:w-9"
+                            onClick={() => handleCopy('reference', pi.paymentReference)}
+                          >
+                            {copiedField === 'reference' ? (
+                              <Check className="!size-3 text-success" />
+                            ) : (
+                              <Copy className="!size-3" />
+                            )}
+                          </Button>
+                        </div>
+                      </div>
+                    </div>
+                    <p className="text-[11px] text-fg-3 leading-snug px-0.5">
+                      Use the payment reference above as your transfer narration so your payment can be verified automatically.
                     </p>
+                  </section>
+                )}
+
+                {/* Automated Verification Notice */}
+                <section>
+                  <div className="bg-surface border border-line rounded-xl p-3.5 space-y-2">
+                    <div className="flex items-start gap-3">
+                      <div className="w-7 h-7 rounded-full bg-accent-soft flex items-center justify-center text-accent-fg shrink-0 mt-0.5">
+                        <CheckCircle className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <h4 className="font-display text-xs font-semibold text-fg">Automated Payment Verification</h4>
+                        <p className="text-[11px] text-fg-2 mt-0.5 leading-snug">
+                          No receipt upload needed! After making your transfer with the reference above as the description, click below to confirm.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                </section>
+                {error && (
+                  <p role="alert" className="text-danger text-sm text-center">{error}</p>
+                )}
+              </>
+            ) : (
+              /* Verification Process Stepper (No 'Already at Workstation' Card) */
+              <section className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-display text-sm font-semibold text-fg">Verification Process</h3>
+                  {ref && (
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-mono text-xs font-bold text-accent-fg">{ref}</span>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        aria-label="Copy reference"
+                        className="h-6 w-6 p-0"
+                        onClick={() => handleCopy('status-ref', ref)}
+                      >
+                        {copiedField === 'status-ref' ? (
+                          <Check className="!size-3 text-success" />
+                        ) : (
+                          <Copy className="!size-3 text-fg-3" />
+                        )}
+                      </Button>
+                    </div>
+                  )}
+                </div>
+
+                <div className="rounded-xl border border-line bg-surface p-4">
+                  <div className="space-y-4 relative pl-3 before:absolute before:left-[17px] before:top-2 before:bottom-2 before:w-0.5 before:bg-line">
+                    {verificationSteps.map((step, idx) => (
+                      <div key={idx} className="relative flex items-start gap-3">
+                        <div
+                          className={cn(
+                            'flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-bold transition-all relative z-10',
+                            step.status === 'complete' && 'bg-success text-on-accent ring-4 ring-surface',
+                            step.status === 'active' && 'bg-warning text-on-accent animate-pulse ring-4 ring-surface shadow-xs',
+                            step.status === 'pending' && 'bg-surface-3 text-fg-3 ring-4 ring-surface border border-line',
+                          )}
+                        >
+                          {step.status === 'complete' ? (
+                            <Check className="size-3.5" />
+                          ) : step.status === 'active' ? (
+                            <Loader2 className="size-3.5 animate-spin" />
+                          ) : (
+                            <span>{idx + 1}</span>
+                          )}
+                        </div>
+                        <div className="pt-0.5 min-w-0">
+                          <p
+                            className={cn(
+                              'text-xs font-semibold leading-tight',
+                              step.status === 'complete' && 'text-success',
+                              step.status === 'active' && 'text-warning font-bold',
+                              step.status === 'pending' && 'text-fg-3',
+                            )}
+                          >
+                            {step.title}
+                          </p>
+                          <p className="text-[11px] text-fg-2 mt-0.5 leading-snug">{step.desc}</p>
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 </div>
-              </div>
-            </section>
-            {error && (
-              <p role="alert" className="text-danger text-sm text-center">{error}</p>
+              </section>
             )}
           </div>
 
+          {/* Footer */}
           <div className={footer}>
-            {!online && (
-              <p className="text-xs text-danger text-center mb-3">You&apos;re offline. Reconnect to finish your order.</p>
-            )}
-            <div className="flex gap-2.5">
-              <Button
-                variant="secondary"
-                size="lg"
-                onClick={() => {
-                  setViewState('cart');
-                  setSelectedFile(null);
-                  setError(null);
-                }}
-                disabled={isSubmitting}
-                className="shrink-0"
-              >
-                Back
-              </Button>
-              <Button
-                size="lg"
-                onClick={handleFinishOrder}
-                disabled={isSubmitting || !online}
-                className="flex-1"
-              >
-                {isSubmitting ? (
-                  <><Loader2 className="animate-spin" /> Submitting Order...</>
-                ) : error ? (
-                  'Try Again'
-                ) : (
-                  "I've Made the Transfer"
+            {!isStatusView ? (
+              <>
+                {!online && (
+                  <p className="text-xs text-danger text-center mb-3">You&apos;re offline. Reconnect to finish your order.</p>
                 )}
-              </Button>
-            </div>
+                <div className="flex gap-2.5">
+                  <Button
+                    variant="secondary"
+                    size="lg"
+                    onClick={() => {
+                      setViewState('cart');
+                      setSelectedFile(null);
+                      setError(null);
+                    }}
+                    disabled={isSubmitting}
+                    className="shrink-0"
+                  >
+                    Back
+                  </Button>
+                  <Button
+                    size="lg"
+                    onClick={handleFinishOrder}
+                    disabled={isSubmitting || !online}
+                    className="flex-1"
+                  >
+                    {isSubmitting ? (
+                      <><Loader2 className="animate-spin" /> Submitting Order...</>
+                    ) : error ? (
+                      'Try Again'
+                    ) : (
+                      "I've Made the Transfer"
+                    )}
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <div className="grid grid-cols-2 gap-3">
+                <a
+                  href={whatsappLink(`Hi Megatron's team, I just made a transfer with reference ${ref || ''}`)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center justify-center gap-2 rounded-xl border border-line bg-surface-2 hover:bg-surface-3 active:bg-surface-3 py-2.5 px-3 text-xs font-semibold text-fg transition-colors touch:min-h-11"
+                >
+                  <MessageCircle className="w-4 h-4 text-success" />
+                  <span>WhatsApp Desk</span>
+                </a>
+                <Button
+                  variant="default"
+                  onClick={() => setDrawerTab('guide')}
+                  className="gap-1.5 text-xs font-semibold touch:min-h-11"
+                >
+                  <span>Workspace Guide</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </Button>
+              </div>
+            )}
           </div>
         </div>
       );
