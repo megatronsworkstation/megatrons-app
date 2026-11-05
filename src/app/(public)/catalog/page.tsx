@@ -116,9 +116,19 @@ export default function CatalogPage() {
                       asChild
                       size="sm"
                       className="shrink-0 font-mono font-semibold"
-                      onClick={(e) => e.stopPropagation()}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (plan.id === CUSTOM_PACKAGE_ID) {
+                          contactAboutCustomPackage();
+                          return;
+                        }
+                        addItem(cartLineFor(plan));
+                        if (typeof window !== 'undefined') {
+                          localStorage.setItem('mg_open_cart_after_login', 'true');
+                        }
+                      }}
                     >
-                      <Link href="/sign-in">
+                      <Link href="/sign-in?from=purchase">
                         {priceText}
                       </Link>
                     </Button>

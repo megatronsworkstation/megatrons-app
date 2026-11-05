@@ -34,6 +34,19 @@ function SignInContent() {
   const [loading, setLoading] = useState(false);
   const online = useOnline();
   const [error, setError] = useState(() => signInErrorMessage(searchParams.get('error')));
+  const fromParam = searchParams.get('from');
+  const [isPurchaseFlow, setIsPurchaseFlow] = useState(
+    fromParam === 'purchase' || searchParams.get('order') === 'true'
+  );
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const openAfter = localStorage.getItem('mg_open_cart_after_login');
+      if (openAfter === 'true' || fromParam === 'purchase') {
+        setIsPurchaseFlow(true);
+      }
+    }
+  }, [fromParam]);
 
   useEffect(() => {
     if (isAuthenticated) {
@@ -65,9 +78,13 @@ function SignInContent() {
           <Logo className="h-8 w-[30px]" />
         </div>
         <div className="space-y-2">
-          <h1 className="font-display text-[28px] font-semibold tracking-tight text-fg">Welcome to Megatron</h1>
+          <h1 className="font-display text-[28px] font-semibold tracking-tight text-fg">
+            {isPurchaseFlow ? 'Sign-in to complete your purchase' : 'Welcome to Megatron'}
+          </h1>
           <p className="text-sm text-fg-2">
-            Sign in or register in seconds.
+            {isPurchaseFlow
+              ? 'Sign in or register in seconds to continue with your order.'
+              : 'Sign in or register in seconds.'}
           </p>
         </div>
       </div>

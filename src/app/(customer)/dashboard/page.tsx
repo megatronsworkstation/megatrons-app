@@ -183,18 +183,6 @@ export default function DashboardPage() {
     return { label: purchase.status || 'Unknown', variant: 'secondary' };
   };
 
-  // New user onboarding check
-  useEffect(() => {
-    if (user && !user.profileComplete) {
-      if (typeof window !== 'undefined') {
-        const skipped = sessionStorage.getItem('mg_skipped_onboarding');
-        if (!skipped) {
-          router.replace('/onboarding');
-        }
-      }
-    }
-  }, [user, router]);
-
   // Continuity: auto-open cart if requested after login
   useEffect(() => {
     if (typeof window !== 'undefined') {

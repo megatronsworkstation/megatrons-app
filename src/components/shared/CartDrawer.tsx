@@ -1434,7 +1434,22 @@ export function CartDrawer() {
                 <span className="font-mono text-2xl font-semibold text-fg">{formatKobo(cartTotal)}</span>
               </div>
               {error && <p role="alert" className="text-danger text-xs mb-3 text-center">{error}</p>}
-              {!user?.profileComplete ? (
+              {!user ? (
+                <Button
+                  size="lg"
+                  onClick={() => {
+                    if (typeof window !== 'undefined') {
+                      localStorage.setItem('mg_open_cart_after_login', 'true');
+                    }
+                    setIsDrawerOpen(false);
+                    router.push('/sign-in?from=purchase');
+                  }}
+                  disabled={planItems.length === 0}
+                  className="w-full"
+                >
+                  Sign-in to complete your purchase
+                </Button>
+              ) : !user.profileComplete ? (
                 <div className="space-y-3 rounded-2xl border border-line bg-surface-2/60 p-4">
                   <div className="space-y-1">
                     <p className="text-xs font-semibold text-fg flex items-center gap-1.5">
