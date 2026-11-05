@@ -81,7 +81,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
   const openCart = () => {
     setDrawerTab('cart');
-    if (viewState !== 'checkout' && viewState !== 'success') {
+    if (viewState !== 'checkout' && viewState !== 'success' && viewState !== 'receipt') {
       setViewState('cart');
     }
     setIsDrawerOpen(true);
