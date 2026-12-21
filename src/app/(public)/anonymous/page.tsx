@@ -1,16 +1,24 @@
 'use client';
 
 import { useEffect, useState, useSyncExternalStore } from 'react';
-import { Check, Link2, RotateCcw, Send, ShieldCheck, X } from 'lucide-react';
+import { Check, Link2, RotateCcw, Send, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
 import { ApiError, fetchApi } from '@/lib/api';
 import { cn } from '@/lib/utils';
 
-const MAX_CHARS = 500;
-const MAX_PARTS = 4;
+const MAX_CHARS = 100;
+const NEAR_LIMIT_CHARS = 90;
+const MAX_PARTS = 5;
 const CHAIN_STORAGE_KEY = 'mg_anonymous_chain';
+
+const ORDINALS: Record<number, string> = {
+  2: 'second',
+  3: 'third',
+  4: 'fourth',
+  5: 'fifth',
+};
 
 type ChainState = {
   id: string;
@@ -112,11 +120,14 @@ export default function AnonymousPage() {
   const length = message.length;
   const trimmedLength = message.trim().length;
   const atLimit = length >= MAX_CHARS;
-  const nearLimit = length >= 450 && length < MAX_CHARS;
+  const nearLimit = length >= NEAR_LIMIT_CHARS;
   const activeChain =
     chain !== null && chain.id !== expiredChainId && chain.partNumber < maxParts ? chain : null;
   const canChainMore = activeChain !== null;
   const continuing = sentPart === null && canChainMore && !dismissedContinue;
+  const nextPartNumber = continuing && activeChain ? activeChain.partNumber + 1 : 1;
+  const canAddAnotherAfterThis = nextPartNumber < maxParts;
+  const nextPartWord = activeChain ? ORDINALS[activeChain.partNumber + 1] ?? `part ${activeChain.partNumber + 1}` : 'second';
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -192,46 +203,39 @@ export default function AnonymousPage() {
     setMessage('');
   }
 
-  const nextPartNumber = continuing && activeChain ? activeChain.partNumber + 1 : 1;
-
   return (
     <div className="mx-auto flex min-h-[calc(100vh-5rem)] w-full max-w-lg flex-col items-center justify-center px-4 py-10">
       <Card className="w-full shadow-sm">
-        <CardHeader className="text-center">
-          <div className="mx-auto mb-2 inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-2 px-3 py-1 text-xs font-medium text-fg-2">
-            <ShieldCheck className="size-3.5 text-accent-fg" aria-hidden />
-            Completely anonymous
-          </div>
-          <CardTitle className="text-2xl">Drop an anonymous note</CardTitle>
-          <CardDescription>
-            Share a question, suggestion, or honest feedback. No account or personal details are saved.
-          </CardDescription>
-        </CardHeader>
+        {sentPart === null ? (
+          <CardHeader className="text-center">
+            <CardTitle className="text-2xl">Drop an Anonymous Suggestion</CardTitle>
+            <CardDescription>
+              Questions &amp; suggestions box for Megatron&apos;s Workstation
+            </CardDescription>
+          </CardHeader>
+        ) : null}
 
-        <CardContent>
+        <CardContent className={cn(sentPart !== null && 'pt-6')}>
           {sentPart !== null ? (
-            <div className="flex flex-col items-center gap-4 py-4 text-center" role="status">
+            <div className="flex flex-col items-center gap-4 py-6 text-center" role="status">
               <div className="grid size-12 place-items-center rounded-full bg-accent/20 text-accent-fg">
                 <Check className="size-6" aria-hidden />
               </div>
-              <div className="space-y-1">
-                <h2 className="font-display text-lg font-semibold text-fg">
-                  Sent anonymously
-                  {sentPart > 1 ? ` · Part ${sentPart} linked` : ''}
-                </h2>
-                <p className="text-sm text-fg-2">
-                  {canChainMore && chain
-                    ? `Have more to say? You can optionally link Part ${chain.partNumber + 1} of ${maxParts} to this message within 1 hour.`
-                    : sentPart >= maxParts
-                      ? `You've sent all ${maxParts} linked parts of this message.`
-                      : 'Thanks for sharing — your message has been received.'}
+              <div className="space-y-1.5">
+                <p className="font-display text-lg font-semibold text-fg">
+                  Thank you for your feedback and anonymous suggestion.
                 </p>
+                {canChainMore ? (
+                  <p className="text-sm text-fg-2">
+                    Have more to say? You can add a {nextPartWord} part to your message if you want to.
+                  </p>
+                ) : null}
               </div>
               <div className="flex w-full flex-col gap-2 pt-2 sm:flex-row sm:justify-center">
-                {canChainMore && chain ? (
+                {canChainMore ? (
                   <Button type="button" onClick={handleContinue}>
                     <Link2 className="size-4" aria-hidden />
-                    Continue (Part {chain.partNumber + 1}/{maxParts})
+                    Continue
                   </Button>
                 ) : null}
                 <Button type="button" variant={canChainMore ? 'outline' : 'default'} onClick={handleStartNew}>
@@ -242,11 +246,11 @@ export default function AnonymousPage() {
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
-              {continuing && chain ? (
+              {continuing && activeChain ? (
                 <div className="flex items-center justify-between gap-2 rounded-[10px] border border-accent/40 bg-accent/10 px-3 py-2 text-xs text-fg">
                   <span className="flex items-center gap-1.5 font-medium">
                     <Link2 className="size-3.5 text-accent-fg" aria-hidden />
-                    Continuing Part {chain.partNumber} · This will be Part {nextPartNumber} of {maxParts}
+                    Adding to your previous message (Part {nextPartNumber})
                   </span>
                   <button
                     type="button"
@@ -262,24 +266,24 @@ export default function AnonymousPage() {
 
               <div className="space-y-2">
                 <Textarea
-                  aria-label="Anonymous message"
+                  aria-label="Anonymous suggestion"
                   value={message}
                   onChange={(event) => setMessage(event.target.value.slice(0, MAX_CHARS))}
                   maxLength={MAX_CHARS}
-                  rows={6}
+                  rows={5}
                   placeholder={
-                    continuing && chain
-                      ? `Continue your thought (Part ${nextPartNumber} of ${maxParts})…`
-                      : 'Write your question, suggestion, or feedback…'
+                    continuing && activeChain
+                      ? 'Continue your message…'
+                      : 'Write your question or suggestion…'
                   }
-                  className="min-h-[160px] leading-relaxed"
+                  className="min-h-[140px] leading-relaxed"
                   autoFocus
                 />
                 <div className="flex items-center justify-between gap-3 text-xs">
-                  <span className="text-fg-3">
-                    {atLimit && (continuing && chain ? chain.partNumber + 1 < maxParts : true)
-                      ? 'Limit reached — send this now and you can link the next part right after.'
-                      : `Up to ${MAX_CHARS} characters per entry. Optional chaining up to ${maxParts} parts.`}
+                  <span className={cn('text-fg-3', nearLimit && canAddAnotherAfterThis ? 'text-fg-2' : '')}>
+                    {nearLimit && canAddAnotherAfterThis
+                      ? 'Need more room? You can add an extra part to this same message after sending.'
+                      : ''}
                   </span>
                   <span
                     className={cn(
@@ -305,9 +309,9 @@ export default function AnonymousPage() {
                 <Send className="size-4" aria-hidden />
                 {submitting
                   ? 'Sending…'
-                  : continuing && chain
+                  : continuing && activeChain
                     ? `Send Part ${nextPartNumber}`
-                    : 'Send anonymously'}
+                    : 'Send'}
               </Button>
             </form>
           )}
