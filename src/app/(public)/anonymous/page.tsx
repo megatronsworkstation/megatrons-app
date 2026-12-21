@@ -8,15 +8,14 @@ import { Textarea } from '@/components/ui/textarea';
 import { ApiError, fetchApi } from '@/lib/api';
 import { cn } from '@/lib/utils';
 
-const MAX_CHARS = 125;
-const NEAR_LIMIT_CHARS = 110;
-const MAX_PARTS = 4;
+const MAX_CHARS = 150;
+const NEAR_LIMIT_CHARS = 135;
+const MAX_PARTS = 3;
 const CHAIN_STORAGE_KEY = 'mg_anonymous_chain';
 
 const ORDINALS: Record<number, string> = {
   2: 'second',
   3: 'third',
-  4: 'fourth',
 };
 
 type ChainState = {
@@ -203,11 +202,11 @@ export default function AnonymousPage() {
   }
 
   return (
-    <div className="mx-auto flex min-h-[calc(100vh-5rem)] w-full max-w-lg flex-col items-center justify-center px-4 py-10">
+    <div className="mx-auto flex w-full max-w-lg flex-col items-center justify-start overflow-hidden overscroll-none px-4 pt-5 pb-4 max-sm:fixed max-sm:inset-x-0 max-sm:top-0 max-sm:h-[100dvh] max-sm:pt-[max(env(safe-area-inset-top),1.5rem)] max-sm:pb-[calc(env(safe-area-inset-bottom)+5rem)] sm:min-h-[calc(100vh-5rem)] sm:justify-center sm:py-10">
       <Card className="w-full shadow-sm">
         {sentPart === null ? (
           <CardHeader className="text-center">
-            <CardTitle className="text-2xl">Drop an Anonymous Suggestion</CardTitle>
+            <CardTitle className="text-2xl">Leave an Anonymous Note</CardTitle>
             {continuing && activeChain ? (
               <div className="flex items-center justify-center gap-2">
                 <CardDescription>
@@ -225,7 +224,7 @@ export default function AnonymousPage() {
               </div>
             ) : (
               <CardDescription>
-                Questions &amp; suggestions box for Megatron&apos;s Workstation
+                We&apos;d appreciate suggestions and feedback on our services and co-working space.
               </CardDescription>
             )}
           </CardHeader>
@@ -241,17 +240,18 @@ export default function AnonymousPage() {
                 <p className="font-display text-lg font-semibold text-fg">
                   Thank you for your feedback and anonymous suggestion.
                 </p>
-                {canChainMore ? (
-                  <p className="text-sm text-fg-2">
-                    Have more to say? You can add a {nextPartWord} part to your message if you want to.
-                  </p>
+                {canChainMore && activeChain ? (
+                  <div className="text-sm text-fg-2">
+                    <p>Have more to say?</p>
+                    <p>You can add a {nextPartWord} part to your message if you want to.</p>
+                  </div>
                 ) : null}
               </div>
               <div className="flex w-full flex-col gap-2 pt-2 sm:flex-row sm:justify-center">
-                {canChainMore ? (
+                {canChainMore && activeChain ? (
                   <Button type="button" onClick={handleContinue}>
                     <Link2 className="size-4" aria-hidden />
-                    Continue
+                    Continue ({activeChain.partNumber + 1}/{maxParts})
                   </Button>
                 ) : null}
                 <Button type="button" variant={canChainMore ? 'outline' : 'default'} onClick={handleStartNew}>
