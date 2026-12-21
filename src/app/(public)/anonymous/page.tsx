@@ -202,8 +202,65 @@ export default function AnonymousPage() {
   }
 
   return (
-    <div className="mx-auto flex w-full max-w-lg flex-col items-center justify-start overflow-hidden overscroll-none px-4 pt-5 pb-4 max-sm:fixed max-sm:inset-x-0 max-sm:top-0 max-sm:h-[100dvh] max-sm:pt-[max(env(safe-area-inset-top),1.5rem)] max-sm:pb-[calc(env(safe-area-inset-bottom)+5rem)] sm:min-h-[calc(100vh-5rem)] sm:justify-center sm:py-10">
-      <Card className="w-full shadow-sm">
+    <div
+      className="fixed inset-0 flex w-full flex-col items-center justify-start overflow-hidden overscroll-none px-4 pt-[max(env(safe-area-inset-top),5.5rem)] pb-[calc(env(safe-area-inset-bottom)+5rem)] sm:justify-center sm:py-10"
+      style={{ backgroundColor: '#002B1A' }}
+    >
+      {/* Subtle forest green grid with gentle pulsing waves along the lines */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0"
+        style={{
+          backgroundImage:
+            'linear-gradient(to right, rgba(170, 255, 126, 0.065) 1px, transparent 1px), linear-gradient(to bottom, rgba(170, 255, 126, 0.065) 1px, transparent 1px)',
+          backgroundSize: '36px 36px',
+        }}
+      />
+      <div
+        aria-hidden
+        className="anon-grid-pulse pointer-events-none absolute inset-0"
+        style={{
+          backgroundImage:
+            'linear-gradient(to right, rgba(170, 255, 126, 0.28) 1px, transparent 1px), linear-gradient(to bottom, rgba(170, 255, 126, 0.28) 1px, transparent 1px)',
+          backgroundSize: '36px 36px',
+          WebkitMaskImage:
+            'linear-gradient(125deg, transparent 20%, rgba(0, 0, 0, 0.9) 50%, transparent 80%)',
+          maskImage:
+            'linear-gradient(125deg, transparent 20%, rgba(0, 0, 0, 0.9) 50%, transparent 80%)',
+          WebkitMaskSize: '260% 260%',
+          maskSize: '260% 260%',
+        }}
+      />
+      <style>{`
+        @keyframes anonGridPulse {
+          0% {
+            -webkit-mask-position: 0% 0%;
+            mask-position: 0% 0%;
+            opacity: 0.35;
+          }
+          50% {
+            -webkit-mask-position: 100% 100%;
+            mask-position: 100% 100%;
+            opacity: 0.7;
+          }
+          100% {
+            -webkit-mask-position: 0% 0%;
+            mask-position: 0% 0%;
+            opacity: 0.35;
+          }
+        }
+        .anon-grid-pulse {
+          animation: anonGridPulse 9s ease-in-out infinite;
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .anon-grid-pulse {
+            animation: none;
+            opacity: 0.25;
+          }
+        }
+      `}</style>
+
+      <Card className="relative z-10 w-full max-w-lg shadow-xl">
         {sentPart === null ? (
           <CardHeader className="text-center">
             <CardTitle className="text-2xl">Leave an Anonymous Note</CardTitle>
