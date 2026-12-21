@@ -8,16 +8,15 @@ import { Textarea } from '@/components/ui/textarea';
 import { ApiError, fetchApi } from '@/lib/api';
 import { cn } from '@/lib/utils';
 
-const MAX_CHARS = 100;
-const NEAR_LIMIT_CHARS = 90;
-const MAX_PARTS = 5;
+const MAX_CHARS = 125;
+const NEAR_LIMIT_CHARS = 110;
+const MAX_PARTS = 4;
 const CHAIN_STORAGE_KEY = 'mg_anonymous_chain';
 
 const ORDINALS: Record<number, string> = {
   2: 'second',
   3: 'third',
   4: 'fourth',
-  5: 'fifth',
 };
 
 type ChainState = {
@@ -209,9 +208,26 @@ export default function AnonymousPage() {
         {sentPart === null ? (
           <CardHeader className="text-center">
             <CardTitle className="text-2xl">Drop an Anonymous Suggestion</CardTitle>
-            <CardDescription>
-              Questions &amp; suggestions box for Megatron&apos;s Workstation
-            </CardDescription>
+            {continuing && activeChain ? (
+              <div className="flex items-center justify-center gap-2">
+                <CardDescription>
+                  Add a continuation to your previous message
+                </CardDescription>
+                <button
+                  type="button"
+                  onClick={handleStartNew}
+                  className="inline-flex size-6 shrink-0 items-center justify-center rounded-md text-fg-3 transition-colors hover:bg-surface-2 hover:text-fg"
+                  aria-label="Cancel continuing previous message"
+                  title="Cancel continuation"
+                >
+                  <X className="size-3.5" aria-hidden />
+                </button>
+              </div>
+            ) : (
+              <CardDescription>
+                Questions &amp; suggestions box for Megatron&apos;s Workstation
+              </CardDescription>
+            )}
           </CardHeader>
         ) : null}
 
@@ -246,24 +262,6 @@ export default function AnonymousPage() {
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-4">
-              {continuing && activeChain ? (
-                <div className="flex items-center justify-between gap-2 rounded-[10px] border border-accent/40 bg-accent/10 px-3 py-2 text-xs text-fg">
-                  <span className="flex items-center gap-1.5 font-medium">
-                    <Link2 className="size-3.5 text-accent-fg" aria-hidden />
-                    Adding to your previous message (Part {nextPartNumber})
-                  </span>
-                  <button
-                    type="button"
-                    onClick={handleStartNew}
-                    className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-medium text-fg-2 hover:bg-surface-2 hover:text-fg"
-                    aria-label="Cancel continuing previous message"
-                  >
-                    <X className="size-3.5" aria-hidden />
-                    Cancel
-                  </button>
-                </div>
-              ) : null}
-
               <div className="space-y-2">
                 <Textarea
                   aria-label="Anonymous suggestion"
